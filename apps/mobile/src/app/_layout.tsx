@@ -1,0 +1,28 @@
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { ProveedorEstado } from "@/lib/estado";
+import { colores } from "@/components/ui";
+
+export default function Layout() {
+  return (
+    <ProveedorEstado>
+      <StatusBar style="light" />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colores.verde },
+          headerTintColor: colores.blanco,
+          headerTitleStyle: { fontWeight: "700" },
+          contentStyle: { backgroundColor: colores.fondo },
+        }}
+      >
+        <Stack.Screen name="index" options={{ title: "CampoListo" }} />
+        <Stack.Screen name="login" options={{ title: "Ingresar", headerBackVisible: false }} />
+        <Stack.Screen name="lotes" options={{ title: "Lotes" }} />
+        <Stack.Screen name="labores" options={{ title: "Labores" }} />
+        <Stack.Screen name="labor-nueva" options={{ title: "Nueva labor", presentation: "modal" }} />
+        <Stack.Screen name="lluvias" options={{ title: "Lluvias" }} />
+        <Stack.Screen name="lluvia-nueva" options={{ title: "Registrar lluvia", presentation: "modal" }} />
+      </Stack>
+    </ProveedorEstado>
+  );
+}
