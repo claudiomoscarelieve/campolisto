@@ -15,6 +15,9 @@ App de gestión agropecuaria. Este repositorio arranca con el **MVP agrícola**:
 - **Usuarios y roles** por empresa: dueño, encargado, operario y asesor.
 - **Establecimientos y lotes** con contorno en GeoJSON. La superficie se calcula sola con PostGIS (o se carga a mano).
 - **Panel web**: dibujar lotes sobre imagen satelital, corregir contornos arrastrando vértices, importar KML/KMZ/GeoJSON, y ABM de campañas, insumos y usuarios.
+- **Tenencia y doble cultivo**: cada lote con propietario y condición (propio, arrendado, aparcería); cultivos de 1ra, 2da o tardío con variedad.
+- **Stock de insumos por depósito**: ingresos por remito, transferencias, ajustes y consumo automático al cargar cada labor. Costo promedio ponderado de compras, que alimenta el margen bruto.
+- **Órdenes de trabajo**: se programan en el panel (lotes, insumos y dosis, contratista, instrucciones), se imprimen o guardan en PDF, y el operario las ejecuta desde la app. El panel muestra el avance y la dosis real contra la programada.
 - **Campañas, cultivos por lote e insumos** con precio en USD.
 - **Labores** (siembra, pulverización, fertilización, cosecha, etc.) con insumos y dosis, costo, contratista y ubicación GPS.
 - **Lluvias** por establecimiento, con acumulado por mes.
@@ -90,6 +93,12 @@ Todas las rutas (menos registro y login) necesitan `Authorization: Bearer <token
 | GET/POST/PUT/DELETE | `/lotes` | Lotes con contorno GeoJSON y superficie calculada |
 | GET | `/lotes.geojson` | Todos los lotes como FeatureCollection para mapas |
 | GET | `/labores`, `/lluvias` | Consultas |
+| GET/POST/DELETE | `/depositos` | Depósitos (no se borra uno con stock) |
+| GET | `/stock`, `/stock/movimientos` | Existencias por insumo y depósito, y movimientos |
+| POST | `/stock/ingresos`, `/stock/transferencias`, `/stock/ajustes` | Movimientos de stock |
+| DELETE | `/stock/grupos/:id` | Anula un remito, transferencia o ajuste completo |
+| GET/POST/PUT | `/ordenes`, `/ordenes/:id` | Órdenes de trabajo con avance y labores realizadas |
+| POST | `/ordenes/:id/anular` | Anula una orden |
 | POST | `/sync` | Sube labores y lluvias hechas offline |
 | GET | `/sync?desde=` | Baja cambios desde la última sincronización |
 | GET | `/reportes/margen-bruto?campania_id=` | Margen bruto por lote (USD) |
@@ -105,7 +114,8 @@ Ver [`docs/arquitectura.md`](docs/arquitectura.md). En corto: cada registro carg
 El panel usa imágenes satelitales de Esri World Imagery y calles de OpenStreetMap, sin clave. Sirven para desarrollo; para producción conviene un proveedor con cuenta y clave (Esri, MapTiler o similar), según sus condiciones de uso.
 
 ## Próximos pasos
-- Aviso de superposición entre lotes y carga de cultivos por lote desde el panel.
+- Monitoreo de malezas, plagas y enfermedades con foto (backlog A4) y ficha histórica por lote (A5).
+- Aviso de superposición entre lotes.
 - Pantalla de labores y reporte de margen bruto en el panel web.
 - Stock de insumos (entradas por remito y consumo por labor).
 - Fotos en labores y recorridas.

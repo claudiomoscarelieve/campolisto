@@ -5,11 +5,15 @@ import { Mapa } from "./paginas/Mapa";
 import { Campanias } from "./paginas/Campanias";
 import { Insumos } from "./paginas/Insumos";
 import { Usuarios } from "./paginas/Usuarios";
+import { Stock } from "./paginas/Stock";
+import { Ordenes } from "./paginas/Ordenes";
 
-type Seccion = "mapa" | "campanias" | "insumos" | "usuarios";
+type Seccion = "mapa" | "ordenes" | "stock" | "campanias" | "insumos" | "usuarios";
 
 const SECCIONES: { id: Seccion; titulo: string; soloDueno?: boolean }[] = [
   { id: "mapa", titulo: "Campos y lotes" },
+  { id: "ordenes", titulo: "Órdenes de trabajo" },
+  { id: "stock", titulo: "Stock" },
   { id: "campanias", titulo: "Campañas" },
   { id: "insumos", titulo: "Insumos" },
   { id: "usuarios", titulo: "Usuarios", soloDueno: true },
@@ -69,6 +73,8 @@ export function App() {
       </header>
       <main className="contenido">
         {seccion === "mapa" && <Mapa puedeEditar={puedeEditar} />}
+        {seccion === "ordenes" && <Ordenes puedeEditar={puedeEditar} />}
+        {seccion === "stock" && <Stock puedeEditar={puedeEditar} />}
         {seccion === "campanias" && <Campanias puedeEditar={puedeEditar} />}
         {seccion === "insumos" && <Insumos puedeEditar={puedeEditar} />}
         {seccion === "usuarios" && <Usuarios />}

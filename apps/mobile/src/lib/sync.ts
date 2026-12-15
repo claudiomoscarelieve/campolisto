@@ -68,8 +68,11 @@ export async function sincronizar(token: string): Promise<ResultadoSync> {
     campanias: fusionar(locales.campanias, cambios.campanias as DatosLocales["campanias"]),
     cultivos_lote: fusionar(locales.cultivos_lote, cambios.cultivos_lote as DatosLocales["cultivos_lote"]),
     insumos: fusionar(locales.insumos, cambios.insumos as DatosLocales["insumos"]),
+    depositos: fusionar(locales.depositos, cambios.depositos as DatosLocales["depositos"]),
+    ordenes: fusionar(locales.ordenes, cambios.ordenes as DatosLocales["ordenes"]),
     labores: fusionar(locales.labores, cambios.labores as DatosLocales["labores"]),
     lluvias: fusionar(locales.lluvias, cambios.lluvias as DatosLocales["lluvias"]),
+    stock: cambios.stock ?? locales.stock,
   };
   await almacen.guardarDatos(datos);
   await almacen.guardarUltimaSync(cambios.servidor_ahora);

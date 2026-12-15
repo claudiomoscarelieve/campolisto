@@ -24,7 +24,8 @@ export async function rutasReportes(app: FastifyInstance, sql: Sql) {
       ),
       cultivos AS (
         SELECT cl.lote_id,
-               string_agg(cl.cultivo, ' / ' ORDER BY cl.fecha_siembra NULLS LAST) AS cultivos,
+               string_agg(cl.cultivo || CASE cl.siembra WHEN 'segunda' THEN ' 2da' WHEN 'tardio' THEN ' tardío' ELSE '' END, ' / '
+                          ORDER BY cl.siembra, cl.fecha_siembra NULLS LAST) AS cultivos,
                MAX(COALESCE(cl.superficie_ha, ls.sup)) AS sup,
                SUM(COALESCE(cl.superficie_ha, ls.sup)
                    * COALESCE(cl.rendimiento_real_t_ha, cl.rendimiento_estimado_t_ha, 0)
@@ -41,7 +42,7 @@ export async function rutasReportes(app: FastifyInstance, sql: Sql) {
       costos AS (
         SELECT labs.lote_id,
                SUM(labs.ha * labs.costo_ha) AS costo_labores,
-               SUM(COALESCE((SELECT SUM(li.dosis_por_ha * COALESCE(i.precio_usd, 0))
+               SUM(COALESCE((SELECT SUM(li.dosis_por_ha * COALESCE(i.costo_promedio_usd, i.precio_usd, 0))
                              FROM labor_insumos li JOIN insumos i ON i.id = li.insumo_id
                              WHERE li.labor_id = labs.id), 0) * labs.ha) AS costo_insumos
         FROM labs GROUP BY labs.lote_id

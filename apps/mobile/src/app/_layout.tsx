@@ -21,6 +21,9 @@ export default function Layout() {
         <Stack.Screen name="labores" options={{ title: "Labores" }} />
         <Stack.Screen name="labor-nueva" options={{ title: "Nueva labor", presentation: "modal" }} />
         <Stack.Screen name="lluvias" options={{ title: "Lluvias" }} />
+        <Stack.Screen name="ordenes" options={{ title: "Órdenes de trabajo" }} />
+        <Stack.Screen name="orden" options={{ title: "Orden de trabajo" }} />
+        <Stack.Screen name="stock" options={{ title: "Stock de insumos" }} />
         <Stack.Screen name="lluvia-nueva" options={{ title: "Registrar lluvia", presentation: "modal" }} />
       </Stack>
     </ProveedorEstado>

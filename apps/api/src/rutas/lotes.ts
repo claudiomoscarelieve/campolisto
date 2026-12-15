@@ -14,7 +14,7 @@ const IdParam = z.object({ id: z.string().uuid() });
 
 export function columnasLote(sql: Sql) {
   return sql`
-    l.id, l.establecimiento_id, l.nombre, l.superficie_manual_ha, l.superficie_calc_ha,
+    l.id, l.establecimiento_id, l.nombre, l.propietario, l.condicion, l.superficie_manual_ha, l.superficie_calc_ha,
     COALESCE(l.superficie_calc_ha, l.superficie_manual_ha) AS superficie_ha,
     ST_AsGeoJSON(l.geometria, 7)::json AS geometria,
     l.actualizado_en, l.eliminado_en`;
@@ -66,9 +66,10 @@ export async function rutasLotes(app: FastifyInstance, sql: Sql) {
     await verificarPertenencia(sql, "establecimientos", d.establecimiento_id, req.user.empresa_id, "establecimiento_id");
     const [lote] = await sql`
       WITH nuevo AS (
-        INSERT INTO lotes (id, empresa_id, establecimiento_id, nombre, superficie_manual_ha, geometria)
+        INSERT INTO lotes (id, empresa_id, establecimiento_id, nombre, superficie_manual_ha, geometria, propietario, condicion)
         VALUES (${d.id ?? sql`gen_random_uuid()`}, ${req.user.empresa_id}, ${d.establecimiento_id}, ${d.nombre},
-                ${d.superficie_manual_ha ?? null}, ${geometriaSql(sql, d.geometria)})
+                ${d.superficie_manual_ha ?? null}, ${geometriaSql(sql, d.geometria)}, ${d.propietario ?? null},
+                ${d.condicion ?? "propio"})
         RETURNING *
       )
       SELECT ${columnasLote(sql)} FROM nuevo l`;
@@ -85,7 +86,9 @@ export async function rutasLotes(app: FastifyInstance, sql: Sql) {
           establecimiento_id = ${d.establecimiento_id},
           nombre = ${d.nombre},
           superficie_manual_ha = ${d.superficie_manual_ha ?? null},
-          geometria = ${geometriaSql(sql, d.geometria)}
+          geometria = ${geometriaSql(sql, d.geometria)},
+          propietario = ${d.propietario ?? null},
+          condicion = ${d.condicion ?? sql`condicion`}
         WHERE id = ${id} AND empresa_id = ${req.user.empresa_id} AND eliminado_en IS NULL
         RETURNING *
       )

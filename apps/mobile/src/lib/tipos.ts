@@ -1,5 +1,5 @@
 /** Formas de los datos tal como los guarda la app en el teléfono. */
-import type { LaborInput, LluviaInput, Rol } from "@campolisto/shared";
+import type { EstadoOrden, LaborInput, LluviaInput, Rol, SaldoStock, TipoLabor } from "@campolisto/shared";
 
 export interface Sesion {
   token: string;
@@ -46,6 +46,29 @@ export interface Insumo extends ConMarcas {
   precio_usd: number | null;
 }
 
+export interface Deposito extends ConMarcas {
+  nombre: string;
+  establecimiento_id: string | null;
+}
+
+export interface OrdenTrabajo extends ConMarcas {
+  numero: number;
+  tipo: TipoLabor;
+  fecha: string;
+  campania_id: string | null;
+  deposito_id: string | null;
+  deposito: string | null;
+  contratista: string | null;
+  costo_usd_ha: number | null;
+  instrucciones: string | null;
+  anulada: boolean;
+  estado: EstadoOrden;
+  superficie_ha: number;
+  avance_pct: number;
+  lotes: { lote_id: string; lote: string; superficie_ha: number; realizada: boolean; fecha_realizada: string | null }[];
+  insumos: { insumo_id: string; insumo: string; unidad: string; dosis_por_ha: number; total: number }[];
+}
+
 /** Labor tal como se guarda localmente (igual a lo que se sube). */
 export type Labor = LaborInput & { actualizado_en?: string; eliminado_en?: string | null };
 export type Lluvia = LluviaInput & { actualizado_en?: string; eliminado_en?: string | null };
@@ -56,8 +79,12 @@ export interface DatosLocales {
   campanias: Campania[];
   cultivos_lote: CultivoLote[];
   insumos: Insumo[];
+  depositos: Deposito[];
+  ordenes: OrdenTrabajo[];
   labores: Labor[];
   lluvias: Lluvia[];
+  /** Foto del stock en la última sincronización. */
+  stock: SaldoStock[];
 }
 
 export const DATOS_VACIOS: DatosLocales = {
@@ -66,8 +93,11 @@ export const DATOS_VACIOS: DatosLocales = {
   campanias: [],
   cultivos_lote: [],
   insumos: [],
+  depositos: [],
+  ordenes: [],
   labores: [],
   lluvias: [],
+  stock: [],
 };
 
 /** Cambios hechos en el teléfono que todavía no llegaron al servidor. */

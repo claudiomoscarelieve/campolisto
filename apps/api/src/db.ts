@@ -1,6 +1,9 @@
 import postgres from "postgres";
 
 export type Sql = postgres.Sql;
+export type Tx = postgres.TransactionSql;
+/** Conexión normal o dentro de una transacción. */
+export type SqlOTx = Sql | Tx;
 
 export function crearDb(url: string): Sql {
   return postgres(url, {

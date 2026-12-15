@@ -14,6 +14,8 @@ import { autenticar, exigirRol, ROLES_CARGA } from "../auth.js";
 import type { Sql } from "../db.js";
 import { verificarPertenencia } from "../pertenencia.js";
 import { columnasLote } from "./lotes.js";
+import { regenerarConsumosLabor, saldosStock } from "./stock.js";
+import { consultarOrdenes } from "./ordenes.js";
 
 /** Margen para no perder filas de transacciones que confirmaron justo durante la consulta. */
 const SOLAPAMIENTO_MS = 60_000;
@@ -50,6 +52,8 @@ export async function rutasSync(app: FastifyInstance, sql: Sql) {
         await verificarPertenencia(sql, "lotes", l.lote_id, empresa_id, "lote_id");
         if (l.campania_id) await verificarPertenencia(sql, "campanias", l.campania_id, empresa_id, "campania_id");
         for (const i of l.insumos) await verificarPertenencia(sql, "insumos", i.insumo_id, empresa_id, "insumo_id");
+        if (l.deposito_id) await verificarPertenencia(sql, "depositos", l.deposito_id, empresa_id, "deposito_id");
+        if (l.orden_id) await verificarPertenencia(sql, "ordenes_trabajo", l.orden_id, empresa_id, "orden_id");
       } catch (e) {
         res.rechazados.push({ id: l.id, tipo: "labor", motivo: (e as Error).message });
         continue;
@@ -60,16 +64,18 @@ export async function rutasSync(app: FastifyInstance, sql: Sql) {
           : tx`NULL`;
         const filas = await tx`
           INSERT INTO labores (id, empresa_id, lote_id, campania_id, tipo, fecha, superficie_ha, contratista,
-                               costo_usd_ha, observaciones, ubicacion, creado_por, modificado_en, eliminado_en)
+                               costo_usd_ha, observaciones, ubicacion, creado_por, modificado_en, eliminado_en,
+                               deposito_id, orden_id)
           VALUES (${l.id}, ${empresa_id}, ${l.lote_id}, ${l.campania_id ?? null}, ${l.tipo}, ${l.fecha},
                   ${l.superficie_ha ?? null}, ${l.contratista ?? null}, ${l.costo_usd_ha ?? null},
                   ${l.observaciones ?? null}, ${ubicacion}, ${usuario_id}, ${l.modificado_en},
-                  ${l.eliminado ? tx`now()` : tx`NULL`})
+                  ${l.eliminado ? tx`now()` : tx`NULL`}, ${l.deposito_id ?? null}, ${l.orden_id ?? null})
           ON CONFLICT (id) DO UPDATE SET
             lote_id = EXCLUDED.lote_id, campania_id = EXCLUDED.campania_id, tipo = EXCLUDED.tipo,
             fecha = EXCLUDED.fecha, superficie_ha = EXCLUDED.superficie_ha, contratista = EXCLUDED.contratista,
             costo_usd_ha = EXCLUDED.costo_usd_ha, observaciones = EXCLUDED.observaciones,
             ubicacion = EXCLUDED.ubicacion, modificado_en = EXCLUDED.modificado_en,
+            deposito_id = EXCLUDED.deposito_id, orden_id = EXCLUDED.orden_id,
             eliminado_en = CASE WHEN ${!!l.eliminado}::boolean THEN COALESCE(labores.eliminado_en, now()) ELSE NULL END
           WHERE labores.empresa_id = EXCLUDED.empresa_id AND labores.modificado_en <= EXCLUDED.modificado_en
           RETURNING id`;
@@ -78,6 +84,8 @@ export async function rutasSync(app: FastifyInstance, sql: Sql) {
         if (l.insumos.length) {
           await tx`INSERT INTO labor_insumos ${tx(l.insumos.map((i) => ({ labor_id: l.id, insumo_id: i.insumo_id, dosis_por_ha: i.dosis_por_ha })))}`;
         }
+        // Descontar del stock lo aplicado (o devolverlo si la labor se borró)
+        await regenerarConsumosLabor(tx, l.id);
         return true;
       });
       (aceptada ? res.aceptados : res.descartados).labores.push(l.id);
@@ -121,16 +129,19 @@ export async function rutasSync(app: FastifyInstance, sql: Sql) {
     const cambios = desde ? sql`AND actualizado_en > ${desde}` : sql`AND eliminado_en IS NULL`;
     const cambiosL = desde ? sql`AND l.actualizado_en > ${desde}` : sql`AND l.eliminado_en IS NULL`;
 
-    const [establecimientos, lotes, campanias, cultivos_lote, insumos, labores, lluvias] = await Promise.all([
+    const [establecimientos, lotes, campanias, cultivos_lote, insumos, depositos, ordenes, stock, labores, lluvias] = await Promise.all([
       sql`SELECT * FROM establecimientos WHERE empresa_id = ${e} ${cambios}`,
       sql`SELECT ${columnasLote(sql)} FROM lotes l WHERE l.empresa_id = ${e} ${cambiosL}`,
       sql`SELECT * FROM campanias WHERE empresa_id = ${e} ${cambios}`,
       sql`SELECT * FROM cultivos_lote WHERE empresa_id = ${e} ${cambios}`,
       sql`SELECT * FROM insumos WHERE empresa_id = ${e} ${cambios}`,
+      sql`SELECT * FROM depositos WHERE empresa_id = ${e} ${cambios}`,
+      consultarOrdenes(sql, e, desde ? { desde } : {}),
+      saldosStock(sql, e),
       sql`
         SELECT l.id, l.lote_id, l.campania_id, l.tipo, to_char(l.fecha, 'YYYY-MM-DD') AS fecha, l.superficie_ha,
                l.contratista, l.costo_usd_ha, l.observaciones, ST_AsGeoJSON(l.ubicacion)::json AS ubicacion,
-               l.creado_por, l.modificado_en, l.actualizado_en, l.eliminado_en,
+               l.creado_por, l.modificado_en, l.actualizado_en, l.eliminado_en, l.deposito_id, l.orden_id,
                COALESCE((SELECT json_agg(json_build_object('insumo_id', li.insumo_id, 'dosis_por_ha', li.dosis_por_ha))
                          FROM labor_insumos li WHERE li.labor_id = l.id), '[]'::json) AS insumos
         FROM labores l WHERE l.empresa_id = ${e} ${cambiosL}`,
@@ -146,8 +157,11 @@ export async function rutasSync(app: FastifyInstance, sql: Sql) {
       campanias,
       cultivos_lote,
       insumos,
+      depositos,
+      ordenes,
       labores,
       lluvias,
+      stock,
     };
   });
 }
