@@ -7,12 +7,14 @@ App de gestión agropecuaria. Este repositorio arranca con el **MVP agrícola**:
 | Parte | Carpeta | Tecnología |
 |---|---|---|
 | API | `apps/api` | Node.js + TypeScript, Fastify, PostgreSQL + PostGIS |
-| App celular y web | `apps/mobile` | React Native + Expo (Expo Router) |
+| Panel web de administración | `apps/web` | React + Vite, MapLibre + Terra Draw |
+| App celular | `apps/mobile` | React Native + Expo (Expo Router) |
 | Código compartido | `packages/shared` | Validaciones y tipos (zod), usados por la API y la app |
 
 ### Funciones del MVP
 - **Usuarios y roles** por empresa: dueño, encargado, operario y asesor.
 - **Establecimientos y lotes** con contorno en GeoJSON. La superficie se calcula sola con PostGIS (o se carga a mano).
+- **Panel web**: dibujar lotes sobre imagen satelital, corregir contornos arrastrando vértices, importar KML/KMZ/GeoJSON, y ABM de campañas, insumos y usuarios.
 - **Campañas, cultivos por lote e insumos** con precio en USD.
 - **Labores** (siembra, pulverización, fertilización, cosecha, etc.) con insumos y dosis, costo, contratista y ubicación GPS.
 - **Lluvias** por establecimiento, con acumulado por mes.
@@ -31,7 +33,14 @@ npm run db:migrate               # crea las tablas
 npm run dev:api                  # API en http://localhost:3000
 ```
 
-En otra terminal, la app:
+En otra terminal, el panel web (para cargar campos, lotes, campañas e insumos):
+
+```bash
+cp apps/web/.env.example apps/web/.env
+npm run dev:web                  # http://localhost:5173 → "Crear cuenta" la primera vez
+```
+
+Y la app del celular:
 
 ```bash
 cp apps/mobile/.env.example apps/mobile/.env   # poné la IP de tu compu si usás el celular
@@ -39,7 +48,7 @@ npm run dev:mobile                             # abre Expo: "w" para web, o esca
 ```
 
 ### Primeros datos
-La app del celular es para cargar en el campo; los datos maestros se crean por la API (la pantalla web de administración es el próximo paso). Ejemplo:
+Lo más simple es el panel web: crear la cuenta, el campo, y dibujar o importar los lotes. También se puede por la API, por ejemplo:
 
 ```bash
 # 1. Crear la empresa y el usuario dueño (devuelve un token)
@@ -92,8 +101,12 @@ Modificar datos maestros: dueño y encargado. Cargar labores y lluvias: dueño, 
 
 Ver [`docs/arquitectura.md`](docs/arquitectura.md). En corto: cada registro cargado en el campo nace con un UUID generado en el teléfono, se guarda localmente y se reenvía hasta que el servidor lo confirma. Si el mismo registro se editó en dos lugares, gana el cambio más reciente.
 
+### Mapas base
+El panel usa imágenes satelitales de Esri World Imagery y calles de OpenStreetMap, sin clave. Sirven para desarrollo; para producción conviene un proveedor con cuenta y clave (Esri, MapTiler o similar), según sus condiciones de uso.
+
 ## Próximos pasos
-- Panel web de administración: dibujar lotes en el mapa (MapLibre) e importar KML.
+- Aviso de superposición entre lotes y carga de cultivos por lote desde el panel.
+- Pantalla de labores y reporte de margen bruto en el panel web.
 - Stock de insumos (entradas por remito y consumo por labor).
 - Fotos en labores y recorridas.
 - Imágenes satelitales (NDVI, Sentinel-2) y pronóstico por lote.

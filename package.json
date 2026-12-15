@@ -11,8 +11,10 @@
     "db:migrate": "npm run migrate -w @campolisto/api",
     "dev:api": "npm run dev -w @campolisto/api",
     "dev:mobile": "npm run start -w @campolisto/mobile",
-    "test": "npm run test -w @campolisto/api",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:web": "npm run dev -w @campolisto/web",
+    "build:web": "npm run build -w @campolisto/web"
   },
   "engines": {
     "node": ">=20"

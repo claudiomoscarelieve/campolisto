@@ -1,0 +1,32 @@
+{
+  "name": "@campolisto/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@campolisto/shared": "*",
+    "@tmcw/togeojson": "^7.1.4",
+    "jszip": "^3.10.2",
+    "maplibre-gl": "^6.22.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "terra-draw": "^1.40.0",
+    "terra-draw-maplibre-gl-adapter": "^1.5.0"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@types/react": "~19.3.0",
+    "@types/react-dom": "~19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.4",
+    "tsx": "^4.19.2"
+  }
+}
