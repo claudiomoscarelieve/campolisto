@@ -1,4 +1,4 @@
-import type { CondicionLote, EstadoOrden, OrdenTrabajoInput, PoligonoGeoJSON, Rol, SaldoStock, TipoLabor, TipoSiembra } from "@campolisto/shared";
+import type { ArchivoInfo, CondicionLote, EntidadArchivo, EstadoOrden, Hallazgo, OrdenTrabajoInput, PoligonoGeoJSON, Rol, SaldoStock, TipoLabor, TipoSiembra } from "@campolisto/shared";
 
 export const API_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:3000").replace(/\/$/, "");
 
@@ -126,6 +126,76 @@ export interface UsuarioEmpresa {
   rol: Rol;
 }
 
+export interface Monitoreo {
+  id: string;
+  lote_id: string;
+  lote?: string;
+  fecha: string;
+  estado_fenologico: string | null;
+  hallazgos: Hallazgo[];
+  observaciones: string | null;
+  cargado_por: string | null;
+  cantidad_fotos: number;
+}
+
+export interface FichaLote {
+  lote: Lote & { establecimiento: string };
+  campania: Campania;
+  cultivos: CultivoLote[];
+  labores: {
+    id: string;
+    tipo: TipoLabor;
+    fecha: string;
+    contratista: string | null;
+    costo_usd_ha: number | null;
+    observaciones: string | null;
+    orden_numero: number | null;
+    cargado_por: string | null;
+    superficie_trabajada_ha: number;
+    costo_labor_usd: number;
+    costo_insumos_usd: number;
+    insumos: { insumo: string; unidad: string; dosis_por_ha: number; costo_usd_ha: number }[];
+  }[];
+  monitoreos: Monitoreo[];
+  ordenes: { id: string; numero: number; tipo: TipoLabor; fecha: string; anulada: boolean; realizada: boolean }[];
+  lluvias: { meses: { mes: string; mm: number }[]; total_mm: number };
+  costos: {
+    insumos_usd: number;
+    labores_contratistas_usd: number;
+    labores_propias_usd: number;
+    total_usd: number;
+    insumos_usd_ha: number | null;
+    labores_contratistas_usd_ha: number | null;
+    labores_propias_usd_ha: number | null;
+    total_usd_ha: number | null;
+  };
+}
+
+export interface FilaMargen {
+  lote_id: string;
+  lote: string;
+  establecimiento: string;
+  condicion: CondicionLote;
+  superficie_ha: number;
+  cultivos: string | null;
+  precio_ref_usd_t: number | null;
+  rinde_t_ha: number | null;
+  ingreso_usd: number;
+  costo_labores_usd: number;
+  costo_insumos_usd: number;
+  costo_total_usd: number;
+  costo_usd_ha: number | null;
+  margen_usd: number;
+  margen_usd_ha: number | null;
+  margen_qq_ha: number | null;
+  rinde_indiferencia_qq_ha: number | null;
+}
+
+export interface ReporteMargen {
+  lotes: FilaMargen[];
+  totales: { superficie_ha: number; costo_total_usd: number; ingreso_usd: number; margen_usd: number; margen_usd_ha: number | null };
+}
+
 export class ErrorApi extends Error {
   constructor(
     public status: number,
@@ -204,6 +274,10 @@ export const api = {
   cultivos: (filtro: { campania_id?: string; lote_id?: string }) =>
     pedir<CultivoLote[]>(`/cultivos-lote?${new URLSearchParams(filtro as Record<string, string>)}`),
   crearCultivo: (d: Omit<CultivoLote, "id" | "siembra"> & { siembra: TipoSiembra }) => pedir<CultivoLote>("/cultivos-lote", { metodo: "POST", cuerpo: d }),
+  editarCultivo: (c: CultivoLote) => {
+    const { id, ...datos } = c;
+    return pedir<CultivoLote>(`/cultivos-lote/${id}`, { metodo: "PUT", cuerpo: datos });
+  },
   borrarCultivo: (id: string) => pedir<void>(`/cultivos-lote/${id}`, { metodo: "DELETE" }),
 
   depositos: () => pedir<Deposito[]>("/depositos"),
@@ -219,6 +293,32 @@ export const api = {
   ajusteStock: (d: { fecha: string; deposito_id: string; insumo_id: string; cantidad: number; observaciones?: string | null }) =>
     pedir<{ grupo_id: string }>("/stock/ajustes", { metodo: "POST", cuerpo: d }),
   anularMovimiento: (grupoId: string) => pedir<void>(`/stock/grupos/${grupoId}`, { metodo: "DELETE" }),
+
+  monitoreos: (filtro: { lote_id?: string; campania_id?: string; tipo?: string } = {}) =>
+    pedir<Monitoreo[]>(`/monitoreos?${new URLSearchParams(filtro as Record<string, string>)}`),
+  ficha: (loteId: string, campaniaId: string) => pedir<FichaLote>(`/lotes/${loteId}/ficha?campania_id=${campaniaId}`),
+  margen: (filtro: { campania_id: string; cultivo?: string; siembra?: string }) =>
+    pedir<ReporteMargen>(`/reportes/margen-bruto?${new URLSearchParams(Object.entries(filtro).filter(([, v]) => v) as [string, string][])}`),
+
+  archivos: (entidad: EntidadArchivo, entidadId: string) => pedir<ArchivoInfo[]>(`/archivos?entidad=${entidad}&entidad_id=${entidadId}`),
+  borrarArchivo: (id: string) => pedir<void>(`/archivos/${id}`, { metodo: "DELETE" }),
+  async subirArchivo(entidad: EntidadArchivo, entidadId: string, archivo: File) {
+    const id = crypto.randomUUID();
+    const q = new URLSearchParams({ entidad, entidad_id: entidadId, nombre: archivo.name });
+    const r = await fetch(`${API_URL}/archivos/${id}?${q}`, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${leerSesionGuardada()?.token ?? ""}`, "content-type": archivo.type },
+      body: archivo,
+    });
+    if (!r.ok) throw new ErrorApi(r.status, ((await r.json().catch(() => ({}))) as { error?: string }).error ?? `Error ${r.status}`);
+    return id;
+  },
+  /** Descarga un adjunto con la sesión y devuelve una URL local (blob:) para mostrarlo. */
+  async urlArchivo(id: string) {
+    const r = await fetch(`${API_URL}/archivos/${id}`, { headers: { authorization: `Bearer ${leerSesionGuardada()?.token ?? ""}` } });
+    if (!r.ok) throw new ErrorApi(r.status, "No se pudo abrir el archivo");
+    return URL.createObjectURL(await r.blob());
+  },
 
   ordenes: () => pedir<OrdenTrabajo[]>("/ordenes"),
   orden: (id: string) => pedir<OrdenTrabajo>(`/ordenes/${id}`),

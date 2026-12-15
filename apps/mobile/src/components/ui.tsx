@@ -75,11 +75,11 @@ export function Boton({
   );
 }
 
-export function Campo({ etiqueta, ...props }: TextInputProps & { etiqueta: string }) {
+export function Campo({ etiqueta, style, ...props }: TextInputProps & { etiqueta: string }) {
   return (
     <View style={{ gap: 4 }}>
       <Text style={estilos.etiqueta}>{etiqueta}</Text>
-      <TextInput placeholderTextColor={colores.gris} style={estilos.input} {...props} />
+      <TextInput placeholderTextColor={colores.gris} style={[estilos.input, style]} {...props} />
     </View>
   );
 }

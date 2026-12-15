@@ -17,6 +17,10 @@ App de gestión agropecuaria. Este repositorio arranca con el **MVP agrícola**:
 - **Panel web**: dibujar lotes sobre imagen satelital, corregir contornos arrastrando vértices, importar KML/KMZ/GeoJSON, y ABM de campañas, insumos y usuarios.
 - **Tenencia y doble cultivo**: cada lote con propietario y condición (propio, arrendado, aparcería); cultivos de 1ra, 2da o tardío con variedad.
 - **Stock de insumos por depósito**: ingresos por remito, transferencias, ajustes y consumo automático al cargar cada labor. Costo promedio ponderado de compras, que alimenta el margen bruto.
+- **Monitoreo de cultivos** desde la app: estado fenológico, malezas, plagas y enfermedades con intensidad, ubicación GPS y **fotos** (se achican en el teléfono y se suben solas al volver la señal).
+- **Ficha del lote** por campaña: historia cronológica (siembras, labores, monitoreos con fotos, órdenes), lluvias y costo por hectárea separado en insumos, contratistas y labores propias. Imprimible.
+- **Margen bruto** en el panel: por lote, en USD y en quintales, con rinde de indiferencia, filtros por cultivo y 1ra/2da, y exportación a CSV.
+- **Adjuntos**: fotos y PDF (recetas, remitos) en monitoreos y órdenes de trabajo.
 - **Órdenes de trabajo**: se programan en el panel (lotes, insumos y dosis, contratista, instrucciones), se imprimen o guardan en PDF, y el operario las ejecuta desde la app. El panel muestra el avance y la dosis real contra la programada.
 - **Campañas, cultivos por lote e insumos** con precio en USD.
 - **Labores** (siembra, pulverización, fertilización, cosecha, etc.) con insumos y dosis, costo, contratista y ubicación GPS.
@@ -99,6 +103,11 @@ Todas las rutas (menos registro y login) necesitan `Authorization: Bearer <token
 | DELETE | `/stock/grupos/:id` | Anula un remito, transferencia o ajuste completo |
 | GET/POST/PUT | `/ordenes`, `/ordenes/:id` | Órdenes de trabajo con avance y labores realizadas |
 | POST | `/ordenes/:id/anular` | Anula una orden |
+| GET | `/monitoreos` | Monitoreos (filtros por lote, campaña y tipo de hallazgo); se cargan por `/sync` |
+| PUT | `/archivos/:id?entidad=&entidad_id=&nombre=` | Sube una foto o PDF (cuerpo = el archivo; reintentable) |
+| GET | `/archivos?entidad=&entidad_id=`, `/archivos/:id` | Lista y descarga adjuntos |
+| GET | `/lotes/:id/ficha?campania_id=` | Ficha histórica del lote con costos |
+| GET | `/reportes/margen-bruto?campania_id=&cultivo=&siembra=` | Margen por lote en USD y qq/ha, con rinde de indiferencia |
 | POST | `/sync` | Sube labores y lluvias hechas offline |
 | GET | `/sync?desde=` | Baja cambios desde la última sincronización |
 | GET | `/reportes/margen-bruto?campania_id=` | Margen bruto por lote (USD) |
@@ -114,7 +123,8 @@ Ver [`docs/arquitectura.md`](docs/arquitectura.md). En corto: cada registro carg
 El panel usa imágenes satelitales de Esri World Imagery y calles de OpenStreetMap, sin clave. Sirven para desarrollo; para producción conviene un proveedor con cuenta y clave (Esri, MapTiler o similar), según sus condiciones de uso.
 
 ## Próximos pasos
-- Monitoreo de malezas, plagas y enfermedades con foto (backlog A4) y ficha histórica por lote (A5).
+- Cotización del dólar y precios de granos automáticos para el margen (falta elegir la fuente de datos).
+- Fotos también en labores desde la app (la API ya las acepta).
 - Aviso de superposición entre lotes.
 - Pantalla de labores y reporte de margen bruto en el panel web.
 - Stock de insumos (entradas por remito y consumo por labor).

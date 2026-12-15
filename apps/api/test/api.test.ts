@@ -145,7 +145,7 @@ describe("CampoListo API", () => {
     };
     const r1 = await pedir("POST", "/sync", token, push);
     assert.equal(r1.status, 200, JSON.stringify(r1.body));
-    assert.deepEqual(r1.body.aceptados, { labores: [laborId], lluvias: [lluviaId] });
+    assert.deepEqual(r1.body.aceptados, { labores: [laborId], lluvias: [lluviaId], monitoreos: [] });
     assert.equal(r1.body.rechazados.length, 2);
 
     // Reenvío idéntico: se acepta sin duplicar
@@ -344,5 +344,106 @@ describe("Tenencia, stock e órdenes de trabajo", () => {
     assert.equal((await pedir("GET", `/ordenes/${ordenId}`, otro)).status, 404);
     const r = await pedir("POST", "/stock/ingresos", otro, { fecha: "2026-11-01", deposito_id: galpon, items: [{ insumo_id: glifo, cantidad: 1 }] });
     assert.equal(r.status, 422);
+  });
+});
+
+describe("Monitoreo, adjuntos, ficha del lote y margen", () => {
+  let token: string;
+  let est: string;
+  let lote: string;
+  let camp: string;
+  let insumo: string;
+  const monId = randomUUID();
+
+  before(async () => {
+    token = await registrar("Monitoreo SA");
+    est = (await pedir("POST", "/establecimientos", token, { nombre: "La Paz" })).body.id;
+    lote = (await pedir("POST", "/lotes", token, { establecimiento_id: est, nombre: "Lote 7", superficie_manual_ha: 100 })).body.id;
+    camp = (await pedir("POST", "/campanias", token, { nombre: "2026/27", fecha_inicio: "2026-07-01", fecha_fin: "2027-06-30" })).body.id;
+    insumo = (await pedir("POST", "/insumos", token, { nombre: "Atrazina", tipo: "fitosanitario", unidad: "kg", precio_usd: 6 })).body.id;
+    await pedir("POST", "/cultivos-lote", token, { campania_id: camp, lote_id: lote, cultivo: "Maíz", siembra: "primera", rendimiento_estimado_t_ha: 9, precio_esperado_usd_t: 180 });
+  });
+
+  it("sincroniza monitoreos con hallazgos", async () => {
+    const r = await pedir("POST", "/sync", token, {
+      monitoreos: [
+        {
+          id: monId, lote_id: lote, campania_id: camp, fecha: "2026-12-10", estado_fenologico: "V6",
+          hallazgos: [
+            { tipo: "maleza", nombre: "Rama negra", intensidad: "alta" },
+            { tipo: "plaga", nombre: "Cogollero", intensidad: "media", notas: "15% plantas con daño" },
+          ],
+          ubicacion: { type: "Point", coordinates: [-62.09, -31.40] },
+          modificado_en: "2026-12-10T10:00:00Z",
+        },
+        { id: randomUUID(), lote_id: lote, fecha: "2026-12-10", hallazgos: [{ tipo: "hongo", nombre: "x", intensidad: "alta" }], modificado_en: "2026-12-10T10:00:00Z" },
+      ],
+    });
+    assert.deepEqual(r.body.aceptados.monitoreos, [monId]);
+    assert.equal(r.body.rechazados.length, 1);
+    const lista = await pedir("GET", `/monitoreos?lote_id=${lote}&tipo=plaga`, token);
+    assert.equal(lista.body.length, 1);
+    assert.equal(lista.body[0].hallazgos[1].nombre, "Cogollero");
+    const pull = await pedir("GET", "/sync", token);
+    assert.equal(pull.body.monitoreos.length, 1);
+  });
+
+  it("sube fotos sin duplicar, las lista, las devuelve y las borra", async () => {
+    const fotoId = randomUUID();
+    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]);
+    const subir = (id: string, tipo = "image/jpeg", entidad_id = monId) =>
+      app.inject({
+        method: "PUT",
+        url: `/archivos/${id}?entidad=monitoreo&entidad_id=${entidad_id}&nombre=foto.jpg`,
+        headers: { authorization: `Bearer ${token}`, "content-type": tipo },
+        payload: jpg,
+      });
+    assert.equal((await subir(fotoId)).statusCode, 201);
+    assert.equal((await subir(fotoId)).statusCode, 200); // reintento
+    assert.equal((await subir(randomUUID(), "text/plain")).statusCode, 415);
+    assert.equal((await subir(randomUUID(), "image/jpeg", randomUUID())).statusCode, 422);
+    const lista = await pedir("GET", `/archivos?entidad=monitoreo&entidad_id=${monId}`, token);
+    assert.equal(lista.body.length, 1);
+    const bajada = await app.inject({ method: "GET", url: `/archivos/${fotoId}`, headers: { authorization: `Bearer ${token}` } });
+    assert.equal(bajada.headers["content-type"], "image/jpeg");
+    assert.deepEqual(bajada.rawPayload, jpg);
+    const otro = await registrar("Curiosa SA");
+    assert.equal((await app.inject({ method: "GET", url: `/archivos/${fotoId}`, headers: { authorization: `Bearer ${otro}` } })).statusCode, 404);
+    assert.equal((await pedir("GET", "/monitoreos", token)).body[0].cantidad_fotos, 1);
+    assert.equal((await pedir("DELETE", `/archivos/${fotoId}`, token)).status, 204);
+  });
+
+  it("arma la ficha del lote con costos separados por origen", async () => {
+    await pedir("POST", "/sync", token, {
+      labores: [
+        { id: randomUUID(), lote_id: lote, campania_id: camp, tipo: "pulverizacion", fecha: "2026-11-01", contratista: "Pérez", costo_usd_ha: 10,
+          insumos: [{ insumo_id: insumo, dosis_por_ha: 2 }], modificado_en: new Date().toISOString() },
+        { id: randomUUID(), lote_id: lote, campania_id: camp, tipo: "siembra", fecha: "2026-10-01", costo_usd_ha: 30, superficie_ha: 50,
+          modificado_en: new Date().toISOString() },
+      ],
+      lluvias: [{ id: randomUUID(), establecimiento_id: est, fecha: "2026-11-15", mm: 42, modificado_en: new Date().toISOString() }],
+    });
+    const f = await pedir("GET", `/lotes/${lote}/ficha?campania_id=${camp}`, token);
+    assert.equal(f.status, 200, JSON.stringify(f.body));
+    assert.equal(f.body.labores.length, 2);
+    assert.equal(f.body.labores[0].tipo, "siembra"); // orden cronológico
+    assert.equal(f.body.monitoreos.length, 1);
+    assert.equal(f.body.costos.insumos_usd, 1200); // 2 kg × 6 USD × 100 ha
+    assert.equal(f.body.costos.labores_contratistas_usd, 1000);
+    assert.equal(f.body.costos.labores_propias_usd, 1500); // 30 USD × 50 ha
+    assert.equal(f.body.costos.total_usd_ha, 37);
+    assert.equal(f.body.lluvias.total_mm, 42);
+  });
+
+  it("expresa el margen en quintales y filtra por cultivo", async () => {
+    const r = await pedir("GET", `/reportes/margen-bruto?campania_id=${camp}&cultivo=maíz`, token);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const l = r.body.lotes[0];
+    // ingreso 9 t × 180 USD = 1620 USD/ha; costo 37 USD/ha → margen 1583 USD/ha = 87,94 qq/ha
+    assert.equal(l.margen_usd_ha, 1583);
+    assert.equal(l.margen_qq_ha, 87.94);
+    assert.equal(l.rinde_indiferencia_qq_ha, 2.06);
+    const nada = await pedir("GET", `/reportes/margen-bruto?campania_id=${camp}&cultivo=soja`, token);
+    assert.equal(nada.body.lotes.length, 0);
   });
 });

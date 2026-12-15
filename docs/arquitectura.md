@@ -38,6 +38,9 @@ El saldo no se guarda: es la suma de `movimientos_stock` por insumo y depósito.
 ## Órdenes de trabajo
 Una orden tiene número correlativo por empresa, lotes con la superficie a trabajar e insumos con su dosis. El estado se calcula: **pendiente** (ningún lote hecho), **en curso**, **completada** (todos los lotes tienen una labor con ese `orden_id`) o **anulada**. La app recibe las órdenes por la sincronización y, al ejecutar un lote, abre la carga de labor con lo programado ya completado.
 
+## Monitoreos y fotos
+Los monitoreos se sincronizan como las labores (UUID del teléfono, gana el cambio más reciente) y guardan los hallazgos como lista en `jsonb`. Las fotos se achican a 1600 px en JPEG y se guardan en el teléfono. Se suben **después** de que su monitoreo llegó al servidor, de a una, con `PUT /archivos/:id`: el id lo genera el teléfono, así que un reintento no duplica nada. Si el monitoreo fue rechazado, sus fotos se descartan. Hoy los archivos se guardan en la base (`bytea`, máximo 8 MB); si el volumen crece se mueven a un almacenamiento de objetos sin cambiar la API.
+
 ## Decisiones
 - **API propia en Node.js** (Fastify) en lugar de un backend como servicio: control total del modelo y del hosting.
 - **PostGIS** para superficies exactas (cálculo geodésico) y para consultas espaciales futuras (NDVI por lote, lote en el que está el GPS).

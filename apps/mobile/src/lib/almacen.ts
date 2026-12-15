@@ -35,7 +35,13 @@ export const almacen = {
   leerDatos: async () => ({ ...DATOS_VACIOS, ...(await leer<Partial<DatosLocales>>(CLAVES.datos, {})) }),
   guardarDatos: (d: DatosLocales) => escribir(CLAVES.datos, d),
 
-  leerPendientes: () => leer<Pendientes>(CLAVES.pendientes, { labores: {}, lluvias: {} }),
+  leerPendientes: async (): Promise<Pendientes> => ({
+    labores: {},
+    lluvias: {},
+    monitoreos: {},
+    fotos: {},
+    ...(await leer<Partial<Pendientes>>(CLAVES.pendientes, {})),
+  }),
   guardarPendientes: (p: Pendientes) => escribir(CLAVES.pendientes, p),
 
   leerUltimaSync: () => leer<string | null>(CLAVES.ultimaSync, null),

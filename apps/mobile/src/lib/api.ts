@@ -1,4 +1,4 @@
-import type { SyncPull, SyncPush, SyncPushResult } from "@campolisto/shared";
+import type { ArchivoInfo, EntidadArchivo, SyncPull, SyncPush, SyncPushResult } from "@campolisto/shared";
 import type { Sesion } from "./tipos";
 
 /**
@@ -42,6 +42,9 @@ export const api = {
 
   subir: (token: string, cambios: SyncPush) =>
     pedir<SyncPushResult>("/sync", { metodo: "POST", token, cuerpo: cambios }),
+
+  archivos: (token: string, entidad: EntidadArchivo, entidadId: string) =>
+    pedir<ArchivoInfo[]>(`/archivos?entidad=${entidad}&entidad_id=${entidadId}`, { token }),
 
   bajar: (token: string, desde: string | null) =>
     pedir<SyncPull>(`/sync${desde ? `?desde=${encodeURIComponent(desde)}` : ""}`, { token }),

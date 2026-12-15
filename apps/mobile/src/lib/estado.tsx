@@ -8,7 +8,7 @@ import NetInfo from "@react-native-community/netinfo";
 import { api, ErrorApi } from "./api";
 import { almacen } from "./almacen";
 import { fusionar, sincronizar } from "./sync";
-import { DATOS_VACIOS, type DatosLocales, type Labor, type Lluvia, type Pendientes, type Rechazo, type Sesion } from "./tipos";
+import { DATOS_VACIOS, type DatosLocales, type FotoPendiente, type Labor, type Lluvia, type Monitoreo, type Pendientes, type Rechazo, type Sesion } from "./tipos";
 
 interface Estado {
   cargando: boolean;
@@ -25,6 +25,9 @@ interface Estado {
   salir: () => Promise<void>;
   guardarLabor: (l: Labor) => Promise<void>;
   guardarLluvia: (l: Lluvia) => Promise<void>;
+  guardarMonitoreo: (m: Monitoreo, fotos: FotoPendiente[]) => Promise<void>;
+  /** Fotos sacadas en este teléfono que todavía no se subieron. */
+  fotosPendientes: FotoPendiente[];
   sincronizarAhora: () => Promise<void>;
 }
 
@@ -40,7 +43,7 @@ export function ProveedorEstado({ children }: { children: ReactNode }) {
   const [cargando, setCargando] = useState(true);
   const [sesion, setSesion] = useState<Sesion | null>(null);
   const [datosServidor, setDatosServidor] = useState<DatosLocales>(DATOS_VACIOS);
-  const [pendientes, setPendientes] = useState<Pendientes>({ labores: {}, lluvias: {} });
+  const [pendientes, setPendientes] = useState<Pendientes>({ labores: {}, lluvias: {}, monitoreos: {}, fotos: {} });
   const [rechazos, setRechazos] = useState<Rechazo[]>([]);
   const [sincronizando, setSincronizando] = useState(false);
   const [ultimoError, setUltimoError] = useState<string | null>(null);
@@ -115,7 +118,12 @@ export function ProveedorEstado({ children }: { children: ReactNode }) {
   }, [sesion, sincronizarAhora]);
 
   // Si quedó algo sin subir, reintentar cada minuto (por si la red volvió sin avisar).
-  const hayPendientes = Object.keys(pendientes.labores).length + Object.keys(pendientes.lluvias).length > 0;
+  const totalPendientes =
+    Object.keys(pendientes.labores).length +
+    Object.keys(pendientes.lluvias).length +
+    Object.keys(pendientes.monitoreos).length +
+    Object.keys(pendientes.fotos).length;
+  const hayPendientes = totalPendientes > 0;
   useEffect(() => {
     if (!sesion || !hayPendientes) return;
     const t = setInterval(sincronizarAhora, 60_000);
@@ -132,15 +140,16 @@ export function ProveedorEstado({ children }: { children: ReactNode }) {
     await almacen.limpiarAlSalir();
     setSesion(null);
     setDatosServidor(DATOS_VACIOS);
-    setPendientes({ labores: {}, lluvias: {} });
+    setPendientes({ labores: {}, lluvias: {}, monitoreos: {}, fotos: {} });
     setRechazos([]);
     setUltimaSync(null);
   }, []);
 
   const guardarPendiente = useCallback(
-    async (tipo: "labores" | "lluvias", registro: Labor | Lluvia) => {
+    async (tipo: "labores" | "lluvias" | "monitoreos", registro: Labor | Lluvia | Monitoreo, fotos: FotoPendiente[] = []) => {
       const actuales = await almacen.leerPendientes();
-      (actuales[tipo] as Record<string, Labor | Lluvia>)[registro.id] = registro;
+      (actuales[tipo] as Record<string, Labor | Lluvia | Monitoreo>)[registro.id] = registro;
+      for (const f of fotos) actuales.fotos[f.id] = f;
       await almacen.guardarPendientes(actuales);
       setPendientes(actuales);
       // Intentar subir enseguida; si no hay señal queda guardado.
@@ -151,6 +160,7 @@ export function ProveedorEstado({ children }: { children: ReactNode }) {
 
   const guardarLabor = useCallback((l: Labor) => guardarPendiente("labores", l), [guardarPendiente]);
   const guardarLluvia = useCallback((l: Lluvia) => guardarPendiente("lluvias", l), [guardarPendiente]);
+  const guardarMonitoreo = useCallback((m: Monitoreo, fotos: FotoPendiente[]) => guardarPendiente("monitoreos", m, fotos), [guardarPendiente]);
 
   const datos = useMemo<DatosLocales>(() => {
     const comoLocal = <T extends { eliminado?: boolean }>(x: T) => ({ ...x, eliminado_en: x.eliminado ? "local" : null });
@@ -158,6 +168,7 @@ export function ProveedorEstado({ children }: { children: ReactNode }) {
       ...datosServidor,
       labores: fusionar(datosServidor.labores, Object.values(pendientes.labores).map(comoLocal)),
       lluvias: fusionar(datosServidor.lluvias, Object.values(pendientes.lluvias).map(comoLocal)),
+      monitoreos: fusionar(datosServidor.monitoreos, Object.values(pendientes.monitoreos).map(comoLocal)),
     };
   }, [datosServidor, pendientes]);
 
@@ -165,8 +176,9 @@ export function ProveedorEstado({ children }: { children: ReactNode }) {
     cargando,
     sesion,
     datos,
-    cantidadPendientes: Object.keys(pendientes.labores).length + Object.keys(pendientes.lluvias).length,
-    esPendiente: (id) => id in pendientes.labores || id in pendientes.lluvias,
+    cantidadPendientes: totalPendientes,
+    esPendiente: (id) => id in pendientes.labores || id in pendientes.lluvias || id in pendientes.monitoreos,
+    fotosPendientes: Object.values(pendientes.fotos),
     rechazos,
     sincronizando,
     ultimoError,
@@ -175,6 +187,7 @@ export function ProveedorEstado({ children }: { children: ReactNode }) {
     salir,
     guardarLabor,
     guardarLluvia,
+    guardarMonitoreo,
     sincronizarAhora,
   };
 
