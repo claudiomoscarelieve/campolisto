@@ -205,3 +205,144 @@ describe("CampoListo API", () => {
     assert.equal(s.body.aceptados.labores.length, 1);
   });
 });
+
+describe("Tenencia, stock e órdenes de trabajo", () => {
+  let token: string;
+  let estId: string;
+  let lote1: string;
+  let lote2: string;
+  let campId: string;
+  let glifo: string;
+  let urea: string;
+  let galpon: string;
+  let campo: string;
+
+  const saldo = async (insumo: string, deposito: string) => {
+    const r = await pedir("GET", `/stock?insumo_id=${insumo}&deposito_id=${deposito}`, token);
+    return r.body[0]?.cantidad ?? 0;
+  };
+
+  before(async () => {
+    token = await registrar("Stock SA");
+    estId = (await pedir("POST", "/establecimientos", token, { nombre: "Don Pedro" })).body.id;
+    lote1 = (await pedir("POST", "/lotes", token, { establecimiento_id: estId, nombre: "L1", superficie_manual_ha: 50 })).body.id;
+    lote2 = (await pedir("POST", "/lotes", token, { establecimiento_id: estId, nombre: "L2", superficie_manual_ha: 30 })).body.id;
+    campId = (await pedir("POST", "/campanias", token, { nombre: "2026/27", fecha_inicio: "2026-07-01", fecha_fin: "2027-06-30" })).body.id;
+    glifo = (await pedir("POST", "/insumos", token, { nombre: "Glifosato", tipo: "fitosanitario", unidad: "l", precio_usd: 4 })).body.id;
+    urea = (await pedir("POST", "/insumos", token, { nombre: "Urea", tipo: "fertilizante", unidad: "kg", precio_usd: 0.6 })).body.id;
+    galpon = (await pedir("POST", "/depositos", token, { nombre: "Galpón central", establecimiento_id: estId })).body.id;
+    campo = (await pedir("POST", "/depositos", token, { nombre: "Tanque lote" })).body.id;
+  });
+
+  it("guarda propietario y condición del lote, y cultivo de 2da", async () => {
+    const r = await pedir("PUT", `/lotes/${lote2}`, token, {
+      establecimiento_id: estId, nombre: "L2", superficie_manual_ha: 30, propietario: "Familia Gómez", condicion: "arrendado",
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.condicion, "arrendado");
+    assert.equal(r.body.propietario, "Familia Gómez");
+    const c = await pedir("POST", "/cultivos-lote", token, { campania_id: campId, lote_id: lote2, cultivo: "soja", siembra: "segunda" });
+    assert.equal(c.body.siembra, "segunda");
+  });
+
+  it("ingresa por remito y calcula el costo promedio ponderado", async () => {
+    const r1 = await pedir("POST", "/stock/ingresos", token, {
+      fecha: "2026-11-01", deposito_id: galpon, proveedor: "Agro SRL", comprobante: "R-0001-123",
+      items: [{ insumo_id: glifo, cantidad: 100, precio_usd: 4 }, { insumo_id: urea, cantidad: 1000, precio_usd: 0.5 }],
+    });
+    assert.equal(r1.status, 201, JSON.stringify(r1.body));
+    await pedir("POST", "/stock/ingresos", token, { fecha: "2026-11-10", deposito_id: galpon, items: [{ insumo_id: glifo, cantidad: 100, precio_usd: 5 }] });
+    assert.equal(await saldo(glifo, galpon), 200);
+    const ins = (await pedir("GET", `/insumos/${glifo}`, token)).body;
+    assert.equal(ins.costo_promedio_usd, 4.5);
+  });
+
+  it("transfiere entre depósitos y ajusta inventario", async () => {
+    const t = await pedir("POST", "/stock/transferencias", token, {
+      fecha: "2026-11-12", origen_id: galpon, destino_id: campo, items: [{ insumo_id: glifo, cantidad: 40 }],
+    });
+    assert.equal(t.status, 201);
+    assert.equal(await saldo(glifo, galpon), 160);
+    assert.equal(await saldo(glifo, campo), 40);
+    const mal = await pedir("POST", "/stock/transferencias", token, { fecha: "2026-11-12", origen_id: galpon, destino_id: galpon, items: [{ insumo_id: glifo, cantidad: 1 }] });
+    assert.equal(mal.status, 400);
+    await pedir("POST", "/stock/ajustes", token, { fecha: "2026-11-13", deposito_id: galpon, insumo_id: glifo, cantidad: -2, observaciones: "Bidón roto" });
+    assert.equal(await saldo(glifo, galpon), 158);
+  });
+
+  it("descuenta stock al cargar una labor, y lo corrige al editarla o borrarla", async () => {
+    const labor = {
+      id: randomUUID(), lote_id: lote1, campania_id: campId, tipo: "pulverizacion", fecha: "2026-11-20",
+      deposito_id: campo, insumos: [{ insumo_id: glifo, dosis_por_ha: 0.5 }], modificado_en: "2026-11-20T10:00:00Z",
+    };
+    await pedir("POST", "/sync", token, { labores: [labor] });
+    assert.equal(await saldo(glifo, campo), 15); // 40 − 0,5 × 50 ha
+    await pedir("POST", "/sync", token, { labores: [{ ...labor, superficie_ha: 20, modificado_en: "2026-11-20T11:00:00Z" }] });
+    assert.equal(await saldo(glifo, campo), 30); // 40 − 0,5 × 20 ha
+    await pedir("POST", "/sync", token, { labores: [{ ...labor, eliminado: true, modificado_en: "2026-11-20T12:00:00Z" }] });
+    assert.equal(await saldo(glifo, campo), 40);
+    const movs = (await pedir("GET", `/stock/movimientos?insumo_id=${glifo}`, token)).body;
+    assert.ok(movs.every((m: { tipo: string }) => m.tipo !== "consumo"));
+  });
+
+  it("no deja anular consumos como si fueran remitos", async () => {
+    const id = randomUUID();
+    await pedir("POST", "/sync", token, {
+      labores: [{ id, lote_id: lote1, tipo: "fertilizacion", fecha: "2026-11-21", deposito_id: galpon, insumos: [{ insumo_id: urea, dosis_por_ha: 100 }], modificado_en: new Date().toISOString() }],
+    });
+    const r = await pedir("DELETE", `/stock/grupos/${id}`, token);
+    assert.equal(r.status, 409);
+  });
+
+  let ordenId: string;
+  it("crea una orden de trabajo con totales de insumos", async () => {
+    const r = await pedir("POST", "/ordenes", token, {
+      tipo: "pulverizacion", fecha: "2026-12-01", campania_id: campId, deposito_id: galpon, contratista: "Servicios Pérez",
+      costo_usd_ha: 8, instrucciones: "Viento menor a 15 km/h",
+      lotes: [{ lote_id: lote1 }, { lote_id: lote2 }],
+      insumos: [{ insumo_id: glifo, dosis_por_ha: 2 }],
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    ordenId = r.body.id;
+    assert.equal(r.body.numero, 1);
+    assert.equal(r.body.estado, "pendiente");
+    assert.equal(r.body.superficie_ha, 80);
+    assert.equal(r.body.insumos[0].total, 160); // 2 l × 80 ha
+    const otra = await pedir("POST", "/ordenes", token, { tipo: "siembra", fecha: "2026-12-02", lotes: [{ lote_id: lote1 }] });
+    assert.equal(otra.body.numero, 2);
+  });
+
+  it("marca avance con las labores realizadas y compara con lo programado", async () => {
+    await pedir("POST", "/sync", token, {
+      labores: [{
+        id: randomUUID(), lote_id: lote1, tipo: "pulverizacion", fecha: "2026-12-02", orden_id: ordenId, deposito_id: galpon,
+        insumos: [{ insumo_id: glifo, dosis_por_ha: 2.2 }], modificado_en: new Date().toISOString(),
+      }],
+    });
+    const d = await pedir("GET", `/ordenes/${ordenId}`, token);
+    assert.equal(d.body.estado, "en_curso");
+    assert.equal(d.body.avance_pct, 63); // 50 de 80 ha
+    assert.equal(d.body.labores.length, 1);
+    assert.equal(d.body.labores[0].insumos[0].dosis_por_ha, 2.2);
+    const abiertas = await pedir("GET", "/ordenes?estado=abiertas", token);
+    assert.equal(abiertas.body.length, 2);
+    const anulada = await pedir("POST", `/ordenes/${ordenId}/anular`, token);
+    assert.equal(anulada.body.estado, "anulada");
+  });
+
+  it("la sincronización baja depósitos, órdenes y stock", async () => {
+    const r = await pedir("GET", "/sync", token);
+    assert.equal(r.body.depositos.length, 2);
+    assert.equal(r.body.ordenes.length, 2);
+    assert.ok(r.body.stock.length >= 2);
+    assert.ok(r.body.labores.some((l: { orden_id: string | null }) => l.orden_id === ordenId));
+  });
+
+  it("aísla stock y órdenes entre empresas", async () => {
+    const otro = await registrar("Ajena SA");
+    assert.equal((await pedir("GET", "/stock", otro)).body.length, 0);
+    assert.equal((await pedir("GET", `/ordenes/${ordenId}`, otro)).status, 404);
+    const r = await pedir("POST", "/stock/ingresos", otro, { fecha: "2026-11-01", deposito_id: galpon, items: [{ insumo_id: glifo, cantidad: 1 }] });
+    assert.equal(r.status, 422);
+  });
+});

@@ -6,22 +6,18 @@ import * as Location from "expo-location";
 import { LaborInput, TIPOS_LABOR, type LaborInsumo, type TipoLabor } from "@campolisto/shared";
 import { useEstado } from "@/lib/estado";
 import { hoy, numero } from "@/lib/fechas";
+import { NOMBRES_TIPO } from "@/lib/nombres";
 import { Boton, Campo, colores, MensajeError, Opciones, Pantalla, Tarjeta, Texto } from "@/components/ui";
 
-const NOMBRES_TIPO: Record<TipoLabor, string> = {
-  siembra: "Siembra",
-  pulverizacion: "Pulverización",
-  fertilizacion: "Fertilización",
-  cosecha: "Cosecha",
-  labranza: "Labranza",
-  monitoreo: "Monitoreo",
-  otra: "Otra",
-};
+
 
 export default function LaborNueva() {
-  const { lote: loteParam, id: idParam } = useLocalSearchParams<{ lote?: string; id?: string }>();
+  const { lote: loteParam, id: idParam, orden: ordenParam } = useLocalSearchParams<{ lote?: string; id?: string; orden?: string }>();
   const { datos, guardarLabor } = useEstado();
   const existente = idParam ? datos.labores.find((l) => l.id === idParam) : undefined;
+  // Si se ejecuta una orden de trabajo, la labor arranca con lo programado
+  const orden = datos.ordenes.find((o) => o.id === (existente?.orden_id ?? ordenParam));
+  const loteOrden = orden?.lotes.find((l) => l.lote_id === (existente?.lote_id ?? loteParam));
 
   const campaniaActual = useMemo(() => {
     const h = hoy();
@@ -29,14 +25,19 @@ export default function LaborNueva() {
   }, [datos.campanias]);
 
   const [loteId, setLoteId] = useState<string | null>(existente?.lote_id ?? loteParam ?? null);
-  const [tipo, setTipo] = useState<TipoLabor | null>(existente?.tipo ?? null);
-  const [campaniaId, setCampaniaId] = useState<string | null>(existente?.campania_id ?? campaniaActual);
+  const [tipo, setTipo] = useState<TipoLabor | null>(existente?.tipo ?? orden?.tipo ?? null);
+  const [campaniaId, setCampaniaId] = useState<string | null>(existente?.campania_id ?? orden?.campania_id ?? campaniaActual);
   const [fecha, setFecha] = useState(existente?.fecha ?? hoy());
-  const [superficie, setSuperficie] = useState(existente?.superficie_ha?.toString() ?? "");
-  const [costo, setCosto] = useState(existente?.costo_usd_ha?.toString() ?? "");
-  const [contratista, setContratista] = useState(existente?.contratista ?? "");
+  const [superficie, setSuperficie] = useState(existente?.superficie_ha?.toString() ?? loteOrden?.superficie_ha?.toString() ?? "");
+  const [costo, setCosto] = useState(existente?.costo_usd_ha?.toString() ?? orden?.costo_usd_ha?.toString() ?? "");
+  const [contratista, setContratista] = useState(existente?.contratista ?? orden?.contratista ?? "");
   const [observaciones, setObservaciones] = useState(existente?.observaciones ?? "");
-  const [insumos, setInsumos] = useState<LaborInsumo[]>(existente?.insumos ?? []);
+  const [insumos, setInsumos] = useState<LaborInsumo[]>(
+    existente?.insumos ?? orden?.insumos.map((i) => ({ insumo_id: i.insumo_id, dosis_por_ha: i.dosis_por_ha })) ?? [],
+  );
+  const [depositoId, setDepositoId] = useState<string | null>(
+    existente ? (existente.deposito_id ?? null) : (orden?.deposito_id ?? (datos.depositos.length === 1 ? datos.depositos[0].id : null)),
+  );
   const [insumoSel, setInsumoSel] = useState<string | null>(null);
   const [dosis, setDosis] = useState("");
   const [ubicacion, setUbicacion] = useState(existente?.ubicacion ?? null);
@@ -89,6 +90,8 @@ export default function LaborNueva() {
       observaciones: observaciones.trim() || null,
       ubicacion,
       insumos,
+      deposito_id: insumos.length ? depositoId : null,
+      orden_id: orden?.id ?? null,
       modificado_en: new Date().toISOString(),
       eliminado: eliminar || undefined,
     };
@@ -110,6 +113,15 @@ export default function LaborNueva() {
 
   return (
     <Pantalla>
+      {orden && (
+        <Tarjeta>
+          <Texto>
+            Orden de trabajo N° {orden.numero} · {NOMBRES_TIPO[orden.tipo]}
+          </Texto>
+          {orden.instrucciones && <Texto tenue>{orden.instrucciones}</Texto>}
+          <Texto tenue>Ajustá lo que haya cambiado en la realidad (dosis, superficie) antes de guardar.</Texto>
+        </Tarjeta>
+      )}
       <Opciones
         etiqueta="Lote"
         valor={loteId}
@@ -164,6 +176,14 @@ export default function LaborNueva() {
             <Campo etiqueta="Dosis por hectárea" value={dosis} onChangeText={setDosis} keyboardType="decimal-pad" />
             <Boton titulo="Agregar" variante="secundario" onPress={agregarInsumo} />
           </>
+        )}
+        {insumos.length > 0 && datos.depositos.length > 0 && (
+          <Opciones
+            etiqueta="Se retiraron de (descuenta stock)"
+            valor={depositoId}
+            onCambio={(v) => setDepositoId(v === depositoId ? null : v)}
+            opciones={datos.depositos.map((d) => ({ valor: d.id, texto: d.nombre }))}
+          />
         )}
       </Tarjeta>
 

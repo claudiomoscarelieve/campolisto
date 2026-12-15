@@ -5,7 +5,7 @@
  */
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { CampaniaInput, CultivoLoteInput, EstablecimientoInput, InsumoInput } from "@campolisto/shared";
+import { CampaniaInput, CultivoLoteInput, DepositoInput, EstablecimientoInput, InsumoInput } from "@campolisto/shared";
 import { autenticar, exigirRol, ROLES_GESTION } from "../auth.js";
 import type { Sql } from "../db.js";
 import { HttpError } from "../errores.js";
@@ -13,7 +13,7 @@ import { verificarPertenencia } from "../pertenencia.js";
 
 interface Recurso {
   ruta: string;
-  tabla: "establecimientos" | "campanias" | "insumos" | "cultivos_lote";
+  tabla: "establecimientos" | "campanias" | "insumos" | "cultivos_lote" | "depositos";
   schema: z.ZodObject<z.ZodRawShape>;
   orden: string;
   /** campo -> tabla referenciada, para validar que pertenezca a la empresa */
@@ -25,6 +25,13 @@ const RECURSOS: Recurso[] = [
   { ruta: "establecimientos", tabla: "establecimientos", schema: EstablecimientoInput, orden: "nombre" },
   { ruta: "campanias", tabla: "campanias", schema: CampaniaInput, orden: "fecha_inicio" },
   { ruta: "insumos", tabla: "insumos", schema: InsumoInput, orden: "nombre" },
+  {
+    ruta: "depositos",
+    tabla: "depositos",
+    schema: DepositoInput,
+    orden: "nombre",
+    referencias: { establecimiento_id: "establecimientos" },
+  },
   {
     ruta: "cultivos-lote",
     tabla: "cultivos_lote",
@@ -83,6 +90,12 @@ export async function rutasCatalogos(app: FastifyInstance, sql: Sql) {
 
     app.delete(`/${r.ruta}/:id`, { preHandler: exigirRol(...ROLES_GESTION) }, async (req, rep) => {
       const { id } = IdParam.parse(req.params);
+      if (r.tabla === "depositos") {
+        const [conStock] = await sql`
+          SELECT 1 FROM movimientos_stock WHERE deposito_id = ${id} AND empresa_id = ${req.user.empresa_id}
+          GROUP BY insumo_id HAVING SUM(cantidad) <> 0 LIMIT 1`;
+        if (conStock) throw new HttpError(409, "El depósito tiene stock: transferilo o ajustalo a cero antes de eliminarlo");
+      }
       const [borrado] = await sql`
         UPDATE ${sql(r.tabla)} SET eliminado_en = now()
         WHERE id = ${id} AND empresa_id = ${req.user.empresa_id} AND eliminado_en IS NULL RETURNING id`;

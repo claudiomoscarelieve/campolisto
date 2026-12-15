@@ -1,4 +1,4 @@
-import type { PoligonoGeoJSON, Rol } from "@campolisto/shared";
+import type { CondicionLote, EstadoOrden, OrdenTrabajoInput, PoligonoGeoJSON, Rol, SaldoStock, TipoLabor, TipoSiembra } from "@campolisto/shared";
 
 export const API_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:3000").replace(/\/$/, "");
 
@@ -25,6 +25,82 @@ export interface Lote {
   superficie_calc_ha: number | null;
   superficie_ha: number | null;
   geometria: PoligonoGeoJSON | null;
+  propietario: string | null;
+  condicion: CondicionLote;
+}
+
+export interface DatosLote {
+  establecimiento_id: string;
+  nombre: string;
+  geometria?: PoligonoGeoJSON | null;
+  superficie_manual_ha?: number | null;
+  propietario?: string | null;
+  condicion?: CondicionLote;
+}
+
+export interface CultivoLote {
+  id: string;
+  campania_id: string;
+  lote_id: string;
+  cultivo: string;
+  siembra: TipoSiembra;
+  variedad: string | null;
+  fecha_siembra: string | null;
+  superficie_ha: number | null;
+  rendimiento_estimado_t_ha: number | null;
+  rendimiento_real_t_ha: number | null;
+  precio_esperado_usd_t: number | null;
+}
+
+export interface Deposito {
+  id: string;
+  nombre: string;
+  establecimiento_id: string | null;
+}
+
+export interface MovimientoStock {
+  id: string;
+  grupo_id: string;
+  tipo: "ingreso" | "consumo" | "transferencia" | "ajuste";
+  fecha: string;
+  cantidad: number;
+  precio_usd: number | null;
+  proveedor: string | null;
+  comprobante: string | null;
+  observaciones: string | null;
+  insumo: string;
+  unidad: string;
+  deposito: string;
+  cargado_por: string | null;
+}
+
+export interface OrdenTrabajo {
+  id: string;
+  numero: number;
+  tipo: TipoLabor;
+  fecha: string;
+  campania_id: string | null;
+  campania: string | null;
+  deposito_id: string | null;
+  deposito: string | null;
+  contratista: string | null;
+  costo_usd_ha: number | null;
+  instrucciones: string | null;
+  anulada: boolean;
+  creado_por: string | null;
+  estado: EstadoOrden;
+  superficie_ha: number;
+  avance_pct: number;
+  lotes: { lote_id: string; lote: string; superficie_ha: number; realizada: boolean; fecha_realizada: string | null }[];
+  insumos: { insumo_id: string; insumo: string; unidad: string; dosis_por_ha: number; total: number }[];
+  labores?: {
+    id: string;
+    lote: string;
+    fecha: string;
+    superficie_ha: number | null;
+    cargado_por: string | null;
+    insumos: { insumo_id: string; insumo: string; dosis_por_ha: number; unidad: string }[];
+  }[];
 }
 
 export interface Campania {
@@ -40,6 +116,7 @@ export interface Insumo {
   tipo: string;
   unidad: string;
   precio_usd: number | null;
+  costo_promedio_usd?: number | null;
 }
 
 export interface UsuarioEmpresa {
@@ -121,10 +198,33 @@ export const api = {
   borrarEstablecimiento: (id: string) => pedir<void>(`/establecimientos/${id}`, { metodo: "DELETE" }),
 
   lotes: () => pedir<Lote[]>("/lotes"),
-  crearLote: (d: { establecimiento_id: string; nombre: string; geometria?: PoligonoGeoJSON | null; superficie_manual_ha?: number | null }) =>
-    pedir<Lote>("/lotes", { metodo: "POST", cuerpo: d }),
-  editarLote: (id: string, d: { establecimiento_id: string; nombre: string; geometria?: PoligonoGeoJSON | null; superficie_manual_ha?: number | null }) =>
-    pedir<Lote>(`/lotes/${id}`, { metodo: "PUT", cuerpo: d }),
+  crearLote: (d: DatosLote) => pedir<Lote>("/lotes", { metodo: "POST", cuerpo: d }),
+  editarLote: (id: string, d: DatosLote) => pedir<Lote>(`/lotes/${id}`, { metodo: "PUT", cuerpo: d }),
+
+  cultivos: (filtro: { campania_id?: string; lote_id?: string }) =>
+    pedir<CultivoLote[]>(`/cultivos-lote?${new URLSearchParams(filtro as Record<string, string>)}`),
+  crearCultivo: (d: Omit<CultivoLote, "id" | "siembra"> & { siembra: TipoSiembra }) => pedir<CultivoLote>("/cultivos-lote", { metodo: "POST", cuerpo: d }),
+  borrarCultivo: (id: string) => pedir<void>(`/cultivos-lote/${id}`, { metodo: "DELETE" }),
+
+  depositos: () => pedir<Deposito[]>("/depositos"),
+  crearDeposito: (d: Omit<Deposito, "id">) => pedir<Deposito>("/depositos", { metodo: "POST", cuerpo: d }),
+  borrarDeposito: (id: string) => pedir<void>(`/depositos/${id}`, { metodo: "DELETE" }),
+  stock: () => pedir<SaldoStock[]>("/stock"),
+  movimientos: (filtro: { insumo_id?: string; deposito_id?: string } = {}) =>
+    pedir<MovimientoStock[]>(`/stock/movimientos?${new URLSearchParams(filtro as Record<string, string>)}`),
+  ingresoStock: (d: { fecha: string; deposito_id: string; proveedor?: string | null; comprobante?: string | null; items: { insumo_id: string; cantidad: number; precio_usd?: number | null }[] }) =>
+    pedir<{ grupo_id: string }>("/stock/ingresos", { metodo: "POST", cuerpo: d }),
+  transferenciaStock: (d: { fecha: string; origen_id: string; destino_id: string; observaciones?: string | null; items: { insumo_id: string; cantidad: number }[] }) =>
+    pedir<{ grupo_id: string }>("/stock/transferencias", { metodo: "POST", cuerpo: d }),
+  ajusteStock: (d: { fecha: string; deposito_id: string; insumo_id: string; cantidad: number; observaciones?: string | null }) =>
+    pedir<{ grupo_id: string }>("/stock/ajustes", { metodo: "POST", cuerpo: d }),
+  anularMovimiento: (grupoId: string) => pedir<void>(`/stock/grupos/${grupoId}`, { metodo: "DELETE" }),
+
+  ordenes: () => pedir<OrdenTrabajo[]>("/ordenes"),
+  orden: (id: string) => pedir<OrdenTrabajo>(`/ordenes/${id}`),
+  crearOrden: (d: OrdenTrabajoInput) => pedir<OrdenTrabajo>("/ordenes", { metodo: "POST", cuerpo: d }),
+  editarOrden: (id: string, d: OrdenTrabajoInput) => pedir<OrdenTrabajo>(`/ordenes/${id}`, { metodo: "PUT", cuerpo: d }),
+  anularOrden: (id: string) => pedir<OrdenTrabajo>(`/ordenes/${id}/anular`, { metodo: "POST" }),
   borrarLote: (id: string) => pedir<void>(`/lotes/${id}`, { metodo: "DELETE" }),
 
   campanias: () => pedir<Campania[]>("/campanias"),

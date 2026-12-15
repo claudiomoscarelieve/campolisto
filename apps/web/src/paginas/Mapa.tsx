@@ -4,6 +4,8 @@ import type { PoligonoGeoJSON } from "@campolisto/shared";
 import { api, type Establecimiento, type Lote } from "../api";
 import { MapaLotes, type ModoMapa } from "../componentes/MapaLotes";
 import { ImportarArchivo, type FilaImportacion } from "../componentes/ImportarArchivo";
+import { CultivosLote } from "../componentes/CultivosLote";
+import { CONDICIONES_LOTE, type CondicionLote } from "@campolisto/shared";
 import { formatoHa, hectareas } from "../geo";
 
 type Panel =
@@ -93,7 +95,14 @@ export function Mapa({ puedeEditar }: { puedeEditar: boolean }) {
         const l = lotes.find((x) => x.id === panel.loteId);
         if (!l) return;
         ejecutar(async () => {
-          await api.editarLote(l.id, { establecimiento_id: l.establecimiento_id, nombre: l.nombre, geometria: g as PoligonoGeoJSON, superficie_manual_ha: l.superficie_manual_ha });
+          await api.editarLote(l.id, {
+            establecimiento_id: l.establecimiento_id,
+            nombre: l.nombre,
+            geometria: g as PoligonoGeoJSON,
+            superficie_manual_ha: l.superficie_manual_ha,
+            propietario: l.propietario,
+            condicion: l.condicion,
+          });
           await recargar();
           setPanel({ tipo: "detalle", loteId: l.id, editandoContorno: false });
           setGeometria(null);
@@ -228,6 +237,8 @@ export function Mapa({ puedeEditar }: { puedeEditar: boolean }) {
                   nombre: cambios.nombre,
                   geometria: (cambios.geometria ?? loteSel.geometria) as PoligonoGeoJSON | null,
                   superficie_manual_ha: cambios.superficieManual,
+                  propietario: cambios.propietario,
+                  condicion: cambios.condicion,
                 });
                 await recargar();
                 setGeometria(null);
@@ -368,12 +379,14 @@ function DetalleLote(props: {
   onEditarContorno: () => void;
   onDibujarContorno: () => void;
   onCancelarContorno: () => void;
-  onGuardar: (c: { nombre: string; geometria: Polygon | null; superficieManual: number | null }) => void;
+  onGuardar: (c: { nombre: string; geometria: Polygon | null; superficieManual: number | null; propietario: string | null; condicion: CondicionLote }) => void;
   onBorrar: () => void;
 }) {
   const { lote, puedeEditar, editandoContorno, geometriaEditada } = props;
   const [nombre, setNombre] = useState(lote.nombre);
   const [sup, setSup] = useState(lote.superficie_manual_ha?.toString() ?? "");
+  const [propietario, setPropietario] = useState(lote.propietario ?? "");
+  const [condicion, setCondicion] = useState<CondicionLote>(lote.condicion ?? "propio");
   const editable = poligonoSimple(lote.geometria) !== null;
   const supPrevia = geometriaEditada ? hectareas(geometriaEditada) : null;
 
@@ -384,11 +397,14 @@ function DetalleLote(props: {
       nombre: nombre.trim(),
       geometria: editandoContorno ? geometriaEditada : null,
       superficieManual: sup.trim() && Number.isFinite(n) && n > 0 ? n : null,
+      propietario: propietario.trim() || null,
+      condicion,
     });
   }
 
   return (
-    <form className="panel-seccion" onSubmit={guardar}>
+    <div className="panel-seccion">
+    <form className="columna" onSubmit={guardar}>
       <button type="button" className="enlace" onClick={props.onVolver}>
         ← Volver a la lista
       </button>
@@ -398,6 +414,11 @@ function DetalleLote(props: {
         <dd>{formatoHa(lote.superficie_ha)}</dd>
         <dt>Origen</dt>
         <dd>{lote.superficie_calc_ha != null ? "Calculada del contorno" : "Cargada a mano"}</dd>
+        <dt>Tenencia</dt>
+        <dd>
+          {NOMBRE_CONDICION[lote.condicion ?? "propio"]}
+          {lote.propietario ? ` · ${lote.propietario}` : ""}
+        </dd>
       </dl>
 
       {puedeEditar && (
@@ -412,6 +433,22 @@ function DetalleLote(props: {
               <input value={sup} onChange={(e) => setSup(e.target.value)} inputMode="decimal" />
             </label>
           )}
+          <div className="dos-columnas">
+            <label>
+              Condición
+              <select value={condicion} onChange={(e) => setCondicion(e.target.value as CondicionLote)}>
+                {CONDICIONES_LOTE.map((c) => (
+                  <option key={c} value={c}>
+                    {NOMBRE_CONDICION[c]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Propietario
+              <input value={propietario} onChange={(e) => setPropietario(e.target.value)} placeholder={condicion === "propio" ? "Opcional" : "Dueño del campo"} />
+            </label>
+          </div>
 
           {editandoContorno ? (
             <p className="aviso">
@@ -449,5 +486,14 @@ function DetalleLote(props: {
         </>
       )}
     </form>
+      {!editandoContorno && <CultivosLote loteId={lote.id} puedeEditar={puedeEditar} />}
+    </div>
   );
 }
+
+const NOMBRE_CONDICION: Record<CondicionLote, string> = {
+  propio: "Propio",
+  arrendado: "Arrendado",
+  aparceria: "Aparcería",
+  otro: "Otro",
+};

@@ -28,6 +28,7 @@ export default function Inicio() {
   }
   if (!e.sesion) return <Redirect href="/login" />;
 
+  const ordenesAbiertas = e.datos.ordenes.filter((o) => !o.eliminado_en && (o.estado === "pendiente" || o.estado === "en_curso")).length;
   const superficie = e.datos.lotes.reduce((a, l) => a + (l.superficie_ha ?? 0), 0);
   const estadoSync = e.sincronizando
     ? "Sincronizando…"
@@ -53,6 +54,10 @@ export default function Inicio() {
       <Boton titulo="+ Cargar labor" onPress={() => router.push("/labor-nueva")} />
       <Boton titulo="+ Registrar lluvia" onPress={() => router.push("/lluvia-nueva")} />
 
+      <Tarjeta onPress={() => router.push("/ordenes")}>
+        <Texto>Órdenes de trabajo</Texto>
+        <Texto tenue>{plural(ordenesAbiertas, "pendiente", "pendientes")}</Texto>
+      </Tarjeta>
       <Tarjeta onPress={() => router.push("/lotes")}>
         <Texto>Lotes</Texto>
         <Texto tenue>
@@ -66,6 +71,10 @@ export default function Inicio() {
       <Tarjeta onPress={() => router.push("/lluvias")}>
         <Texto>Lluvias</Texto>
         <Texto tenue>{plural(e.datos.lluvias.length, "registro", "registros")}</Texto>
+      </Tarjeta>
+      <Tarjeta onPress={() => router.push("/stock")}>
+        <Texto>Stock de insumos</Texto>
+        <Texto tenue>{plural(e.datos.depositos.length, "depósito", "depósitos")}</Texto>
       </Tarjeta>
 
       <Boton titulo="Sincronizar ahora" variante="secundario" onPress={e.sincronizarAhora} cargando={e.sincronizando} />

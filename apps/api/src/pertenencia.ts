@@ -1,7 +1,7 @@
 import type { Sql } from "./db.js";
 import { HttpError } from "./errores.js";
 
-const TABLAS = ["establecimientos", "lotes", "campanias", "insumos", "cultivos_lote"] as const;
+const TABLAS = ["establecimientos", "lotes", "campanias", "insumos", "cultivos_lote", "depositos", "ordenes_trabajo"] as const;
 type Tabla = (typeof TABLAS)[number];
 
 /** Verifica que un registro referenciado exista, no esté eliminado y sea de la misma empresa. */

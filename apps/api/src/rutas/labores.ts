@@ -14,6 +14,7 @@ export async function rutasLabores(app: FastifyInstance, sql: Sql) {
     return sql`
       SELECT l.id, l.lote_id, lo.nombre AS lote, l.campania_id, l.tipo, l.fecha, l.superficie_ha, l.contratista,
              l.costo_usd_ha, l.observaciones, ST_AsGeoJSON(l.ubicacion)::json AS ubicacion, l.modificado_en,
+             l.deposito_id, l.orden_id,
              u.nombre AS cargado_por,
              COALESCE((SELECT json_agg(json_build_object('insumo_id', li.insumo_id, 'insumo', i.nombre,
                                                          'dosis_por_ha', li.dosis_por_ha, 'unidad', i.unidad))

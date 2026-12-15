@@ -51,6 +51,7 @@ export function Insumos({ puedeEditar }: { puedeEditar: boolean }) {
             <th>Tipo</th>
             <th>Unidad</th>
             <th className="num">Precio USD</th>
+            <th className="num" title="Promedio ponderado de los ingresos de stock">Costo prom. USD</th>
             {puedeEditar && <th />}
           </tr>
         </thead>
@@ -61,6 +62,7 @@ export function Insumos({ puedeEditar }: { puedeEditar: boolean }) {
               <td>{NOMBRE_TIPO[i.tipo] ?? i.tipo}</td>
               <td>{i.unidad}</td>
               <td className="num">{i.precio_usd != null ? i.precio_usd.toLocaleString("es-AR", { minimumFractionDigits: 2 }) : "—"}</td>
+              <td className="num">{i.costo_promedio_usd != null ? i.costo_promedio_usd.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : "—"}</td>
               {puedeEditar && (
                 <td className="num">
                   <button
@@ -88,7 +90,7 @@ export function Insumos({ puedeEditar }: { puedeEditar: boolean }) {
           ))}
           {insumos.length === 0 && (
             <tr>
-              <td colSpan={5} className="tenue">
+              <td colSpan={6} className="tenue">
                 No hay insumos cargados.
               </td>
             </tr>

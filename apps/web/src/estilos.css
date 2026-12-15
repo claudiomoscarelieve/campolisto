@@ -108,3 +108,42 @@ input.compacto { padding: 0.25rem 0.4rem; width: 100%; }
   .mapa-pagina { grid-template-columns: 1fr; grid-template-rows: auto 60vh; }
   .barra { flex-wrap: wrap; gap: 0.5rem; }
 }
+
+/* Formularios y secciones */
+.columna { display: flex; flex-direction: column; gap: 0.7rem; }
+.dos-columnas { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.subseccion { display: flex; flex-direction: column; gap: 0.5rem; border-top: 1px dashed var(--borde); padding-top: 0.8rem; }
+.subseccion h4 { margin: 0; }
+.fila-titulo { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.lista-simple { list-style: none; margin: 0; padding: 0; }
+.lista-simple li { display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid var(--borde); gap: 0.5rem; }
+.formulario-compacto { display: flex; flex-direction: column; gap: 0.5rem; background: var(--fondo); padding: 0.7rem; border-radius: 8px; }
+
+textarea { font: inherit; font-weight: 400; color: var(--texto); padding: 0.5rem 0.6rem; border: 1px solid var(--borde); border-radius: 8px; resize: vertical; }
+.negativo { color: var(--error); }
+.clicable { cursor: pointer; }
+.clicable:hover { background: var(--verde-claro); }
+.estado { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+.estado-pendiente { background: #fff3e0; color: #8a5300; }
+.estado-en_curso { background: #e3f2fd; color: #0d47a1; }
+.estado-completada { background: var(--verde-claro); color: var(--verde-oscuro); }
+.estado-anulada { background: #eee; color: var(--gris); text-decoration: line-through; }
+.grilla-lotes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.5rem; }
+.lote-check { flex-direction: row; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem; border: 1px solid var(--borde); border-radius: 8px; color: var(--texto); font-weight: 400; cursor: pointer; }
+.lote-check.elegido { border-color: var(--verde); background: var(--verde-claro); }
+.lote-check input.compacto { width: 80px; text-align: right; }
+.encabezado-orden { display: flex; justify-content: space-between; align-items: flex-start; }
+.instrucciones { white-space: pre-wrap; margin: 0; }
+.casilla { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--gris); border-radius: 3px; }
+.solo-imprimir { display: none; }
+.firmas { grid-template-columns: 1fr 1fr; gap: 3rem; margin-top: 3rem; }
+.firmas div { border-top: 1px solid var(--texto); padding-top: 0.3rem; text-align: center; font-size: 0.85rem; }
+
+@media print {
+  .barra, .no-imprimir { display: none !important; }
+  .app { height: auto; }
+  .pagina { overflow: visible; height: auto; max-width: none; padding: 0; }
+  .solo-imprimir { display: grid; }
+  .tarjeta { border-color: #999; }
+  body { background: #fff; }
+}

@@ -27,6 +27,14 @@ export const TipoInsumo = z.enum(TIPOS_INSUMO);
 export const UNIDADES = ["kg", "l", "bolsa", "unidad", "t"] as const;
 export const Unidad = z.enum(UNIDADES);
 
+export const CONDICIONES_LOTE = ["propio", "arrendado", "aparceria", "otro"] as const;
+export const CondicionLote = z.enum(CONDICIONES_LOTE);
+export type CondicionLote = z.infer<typeof CondicionLote>;
+
+export const TIPOS_SIEMBRA = ["primera", "segunda", "tardio"] as const;
+export const TipoSiembra = z.enum(TIPOS_SIEMBRA);
+export type TipoSiembra = z.infer<typeof TipoSiembra>;
+
 const uuid = z.string().uuid();
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Formato AAAA-MM-DD");
 const textoOpcional = z.string().max(2000).nullish();
@@ -75,6 +83,8 @@ export const LoteInput = z.object({
   geometria: PoligonoGeoJSON.nullish(),
   /** Superficie cargada a mano (ha), se usa si no hay geometría. */
   superficie_manual_ha: z.number().positive().nullish(),
+  propietario: z.string().max(120).nullish(),
+  condicion: CondicionLote.optional(),
 });
 export type LoteInput = z.infer<typeof LoteInput>;
 
@@ -91,6 +101,7 @@ export const CultivoLoteInput = z.object({
   campania_id: uuid,
   lote_id: uuid,
   cultivo: z.string().min(1).max(60), // soja, maíz, trigo...
+  siembra: TipoSiembra.optional(),
   variedad: z.string().max(80).nullish(),
   fecha_siembra: fecha.nullish(),
   superficie_ha: z.number().positive().nullish(),
@@ -127,6 +138,10 @@ export const LaborInput = z.object({
   observaciones: textoOpcional,
   ubicacion: PuntoGeoJSON.nullish(),
   insumos: z.array(LaborInsumo).default([]),
+  /** Depósito del que salieron los insumos: si se informa, se descuentan del stock. */
+  deposito_id: uuid.nullish(),
+  /** Orden de trabajo que se está ejecutando, si la hay. */
+  orden_id: uuid.nullish(),
   /** Momento en que se modificó en el dispositivo (ISO). Gana el cambio más nuevo. */
   modificado_en: z.string().datetime({ offset: true }),
   eliminado: z.boolean().optional(),
@@ -143,6 +158,82 @@ export const LluviaInput = z.object({
   eliminado: z.boolean().optional(),
 });
 export type LluviaInput = z.infer<typeof LluviaInput>;
+
+// ---------- Stock ----------
+export const DepositoInput = z.object({
+  id: uuid.optional(),
+  nombre: z.string().min(1).max(120),
+  establecimiento_id: uuid.nullish(),
+});
+export type DepositoInput = z.infer<typeof DepositoInput>;
+
+const ItemStock = z.object({
+  insumo_id: uuid,
+  cantidad: z.number().positive(),
+});
+
+/** Ingreso de mercadería (remito o factura de compra). */
+export const IngresoStockInput = z.object({
+  fecha,
+  deposito_id: uuid,
+  proveedor: z.string().max(120).nullish(),
+  comprobante: z.string().max(60).nullish(),
+  observaciones: textoOpcional,
+  items: z.array(ItemStock.extend({ precio_usd: z.number().nonnegative().nullish() })).min(1).max(100),
+});
+export type IngresoStockInput = z.infer<typeof IngresoStockInput>;
+
+export const TransferenciaStockInput = z
+  .object({
+    fecha,
+    origen_id: uuid,
+    destino_id: uuid,
+    observaciones: textoOpcional,
+    items: z.array(ItemStock).min(1).max(100),
+  })
+  .refine((t) => t.origen_id !== t.destino_id, { message: "El depósito de origen y el de destino deben ser distintos", path: ["destino_id"] });
+export type TransferenciaStockInput = z.infer<typeof TransferenciaStockInput>;
+
+/** Ajuste de inventario: cantidad positiva suma, negativa resta. */
+export const AjusteStockInput = z.object({
+  fecha,
+  deposito_id: uuid,
+  insumo_id: uuid,
+  cantidad: z.number().refine((n) => n !== 0, "La cantidad no puede ser cero"),
+  observaciones: textoOpcional,
+});
+export type AjusteStockInput = z.infer<typeof AjusteStockInput>;
+
+export interface SaldoStock {
+  insumo_id: string;
+  insumo: string;
+  unidad: string;
+  deposito_id: string;
+  deposito: string;
+  cantidad: number;
+  costo_unitario_usd: number | null;
+  valor_usd: number | null;
+}
+
+// ---------- Órdenes de trabajo ----------
+export const OrdenTrabajoInput = z.object({
+  id: uuid.optional(),
+  tipo: TipoLabor,
+  fecha,
+  campania_id: uuid.nullish(),
+  deposito_id: uuid.nullish(),
+  contratista: z.string().max(120).nullish(),
+  costo_usd_ha: z.number().nonnegative().nullish(),
+  instrucciones: textoOpcional,
+  lotes: z
+    .array(z.object({ lote_id: uuid, superficie_ha: z.number().positive().nullish() }))
+    .min(1, "Elegí al menos un lote")
+    .max(200),
+  insumos: z.array(LaborInsumo).max(50).default([]),
+});
+export type OrdenTrabajoInput = z.infer<typeof OrdenTrabajoInput>;
+
+export type EstadoOrden = "pendiente" | "en_curso" | "completada" | "anulada";
 
 // ---------- Sincronización ----------
 /** Lo que el dispositivo sube: solo lo que se carga en el campo. */
@@ -168,6 +259,11 @@ export interface SyncPull {
   campanias: unknown[];
   cultivos_lote: unknown[];
   insumos: unknown[];
+  depositos: unknown[];
+  /** Órdenes de trabajo (con lotes, insumos y avance). */
+  ordenes: unknown[];
   labores: unknown[];
   lluvias: unknown[];
+  /** Saldo actual completo de stock (no incremental). */
+  stock: SaldoStock[];
 }

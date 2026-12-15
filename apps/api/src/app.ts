@@ -11,6 +11,8 @@ import { rutasLotes } from "./rutas/lotes.js";
 import { rutasLabores } from "./rutas/labores.js";
 import { rutasSync } from "./rutas/sync.js";
 import { rutasReportes } from "./rutas/reportes.js";
+import { rutasStock } from "./rutas/stock.js";
+import { rutasOrdenes } from "./rutas/ordenes.js";
 
 export async function construirApp(config: Config, sql: Sql, opciones: { logger?: boolean } = {}) {
   const app = Fastify({ logger: opciones.logger ?? true });
@@ -50,6 +52,8 @@ export async function construirApp(config: Config, sql: Sql, opciones: { logger?
   await rutasLabores(app, sql);
   await rutasSync(app, sql);
   await rutasReportes(app, sql);
+  await rutasStock(app, sql);
+  await rutasOrdenes(app, sql);
 
   return app;
 }
