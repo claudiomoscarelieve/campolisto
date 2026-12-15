@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { TIPOS_LABOR, type EstadoOrden, type OrdenTrabajoInput, type SaldoStock, type TipoLabor } from "@campolisto/shared";
 import { api, type Campania, type Deposito, type Establecimiento, type Insumo, type Lote, type OrdenTrabajo } from "../api";
 import { formatoHa } from "../geo";
+import { Adjuntos } from "../componentes/Adjuntos";
 
 export const NOMBRE_LABOR: Record<TipoLabor, string> = {
   siembra: "Siembra",
@@ -576,6 +577,10 @@ function DetalleOrden({ id, maestros, puedeEditar, onVolver, onEditar }: { id: s
           </table>
         </div>
       )}
+
+      <div className="tarjeta no-imprimir">
+        <Adjuntos entidad="orden" entidadId={orden.id} puedeSubir={puedeEditar} titulo="Adjuntos (receta agronómica, remitos)" />
+      </div>
 
       <div className="firmas solo-imprimir">
         <div>Firma responsable</div>

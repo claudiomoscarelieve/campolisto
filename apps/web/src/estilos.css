@@ -147,3 +147,33 @@ textarea { font: inherit; font-weight: 400; color: var(--texto); padding: 0.5rem
   .tarjeta { border-color: #999; }
   body { background: #fff; }
 }
+
+.galeria { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.adjunto { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; }
+.miniatura { padding: 0; overflow: hidden; display: grid; place-items: center; border: 1px solid var(--borde); background: var(--fondo); color: var(--gris); font-size: 0.75rem; }
+.miniatura img { width: 100%; height: 100%; object-fit: cover; }
+
+.pagina-ancha { max-width: 1200px; }
+.tarjetas-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.8rem; }
+.tarjetas-resumen .tarjeta { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.9rem; }
+.tarjetas-resumen b { font-size: 1.15rem; }
+.barra-margen { position: relative; height: 12px; background: var(--fondo); border-radius: 6px; }
+.barra-margen::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--gris); }
+.barra-margen div { position: absolute; top: 0; bottom: 0; border-radius: 6px; }
+.barra-margen .pos { background: var(--verde); }
+.barra-margen .neg { background: var(--error); }
+.linea-tiempo { list-style: none; margin: 0; padding: 0 0 0 0.5rem; border-left: 2px solid var(--borde); display: flex; flex-direction: column; gap: 0.8rem; }
+.evento { display: grid; grid-template-columns: 100px 1fr; gap: 0.6rem; position: relative; padding-left: 0.8rem; }
+.evento::before { content: ""; position: absolute; left: -0.95rem; top: 0.35rem; width: 10px; height: 10px; border-radius: 50%; background: var(--verde); }
+.evento-monitoreo::before { background: #f9a825; }
+.evento-siembra::before { background: #6d4c41; }
+.evento .fecha { color: var(--gris); font-size: 0.9rem; }
+.hallazgos { margin: 0.3rem 0; padding-left: 1rem; }
+.intensidad { font-size: 0.75rem; font-weight: 700; padding: 0 0.4rem; border-radius: 4px; text-transform: uppercase; }
+.intensidad-baja { background: #e8f5e9; color: #1b5e20; }
+.intensidad-media { background: #fff3e0; color: #8a5300; }
+.intensidad-alta { background: #ffebee; color: var(--error); }
+.barras-lluvia { display: flex; gap: 0.6rem; align-items: flex-end; height: 140px; }
+.barras-lluvia > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; font-size: 0.8rem; }
+.barras-lluvia .barra { width: 100%; background: #42a5f5; border-radius: 4px 4px 0 0; min-height: 2px; }
+.ficha h3 { margin-top: 0.5rem; }

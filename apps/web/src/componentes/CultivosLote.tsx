@@ -83,7 +83,26 @@ export function CultivosLote({ loteId, puedeEditar }: { loteId: string; puedeEdi
               <b>{c.cultivo}</b> {NOMBRE_SIEMBRA[c.siembra]}
               {c.variedad && ` · ${c.variedad}`}
               {c.rendimiento_estimado_t_ha != null && ` · ${c.rendimiento_estimado_t_ha} t/ha est.`}
+              {c.rendimiento_real_t_ha != null && <b> · {c.rendimiento_real_t_ha} t/ha real</b>}
             </span>
+            {puedeEditar && (
+              <button
+                type="button"
+                className="enlace"
+                onClick={async () => {
+                  const v = window.prompt(`Rinde real de ${c.cultivo} (t/ha)`, c.rendimiento_real_t_ha?.toString() ?? "");
+                  if (v === null) return;
+                  try {
+                    await api.editarCultivo({ ...c, rendimiento_real_t_ha: numero(v) });
+                    cargar();
+                  } catch (e) {
+                    setError((e as Error).message);
+                  }
+                }}
+              >
+                Rinde real
+              </button>
+            )}
             {puedeEditar && (
               <button
                 type="button"

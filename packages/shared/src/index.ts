@@ -159,6 +159,54 @@ export const LluviaInput = z.object({
 });
 export type LluviaInput = z.infer<typeof LluviaInput>;
 
+// ---------- Monitoreo de cultivos ----------
+export const TIPOS_HALLAZGO = ["maleza", "plaga", "enfermedad", "otro"] as const;
+export const TipoHallazgo = z.enum(TIPOS_HALLAZGO);
+export type TipoHallazgo = z.infer<typeof TipoHallazgo>;
+export const INTENSIDADES = ["baja", "media", "alta"] as const;
+export const Intensidad = z.enum(INTENSIDADES);
+export type Intensidad = z.infer<typeof Intensidad>;
+
+export const Hallazgo = z.object({
+  tipo: TipoHallazgo,
+  nombre: z.string().min(1).max(80),
+  intensidad: Intensidad,
+  notas: z.string().max(500).nullish(),
+});
+export type Hallazgo = z.infer<typeof Hallazgo>;
+
+export const MonitoreoInput = z.object({
+  id: uuid,
+  lote_id: uuid,
+  campania_id: uuid.nullish(),
+  fecha,
+  estado_fenologico: z.string().max(40).nullish(),
+  hallazgos: z.array(Hallazgo).max(50).default([]),
+  observaciones: textoOpcional,
+  ubicacion: PuntoGeoJSON.nullish(),
+  modificado_en: z.string().datetime({ offset: true }),
+  eliminado: z.boolean().optional(),
+});
+export type MonitoreoInput = z.infer<typeof MonitoreoInput>;
+
+// ---------- Archivos adjuntos ----------
+export const ENTIDADES_ARCHIVO = ["monitoreo", "labor", "orden"] as const;
+export type EntidadArchivo = (typeof ENTIDADES_ARCHIVO)[number];
+export const TIPOS_ARCHIVO = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
+/** Tamaño máximo de un adjunto (las fotos se comprimen antes en el teléfono). */
+export const MAX_ARCHIVO_BYTES = 8 * 1024 * 1024;
+
+export interface ArchivoInfo {
+  id: string;
+  entidad: EntidadArchivo;
+  entidad_id: string;
+  nombre: string;
+  tipo_mime: string;
+  tamano: number;
+  creado_en: string;
+  creado_por: string | null;
+}
+
 // ---------- Stock ----------
 export const DepositoInput = z.object({
   id: uuid.optional(),
@@ -240,15 +288,16 @@ export type EstadoOrden = "pendiente" | "en_curso" | "completada" | "anulada";
 export const SyncPush = z.object({
   labores: z.array(LaborInput).default([]),
   lluvias: z.array(LluviaInput).default([]),
+  monitoreos: z.array(MonitoreoInput).default([]),
 });
 export type SyncPush = z.infer<typeof SyncPush>;
 
 export interface SyncPushResult {
-  aceptados: { labores: string[]; lluvias: string[] };
+  aceptados: { labores: string[]; lluvias: string[]; monitoreos: string[] };
   /** Registros que el servidor ya tenía más nuevos; el dispositivo debe tomar la versión del servidor. */
-  descartados: { labores: string[]; lluvias: string[] };
+  descartados: { labores: string[]; lluvias: string[]; monitoreos: string[] };
   /** Registros inválidos (por ejemplo, un lote que ya no existe). No se reintentan. */
-  rechazados: { id: string; tipo: "labor" | "lluvia"; motivo: string }[];
+  rechazados: { id: string; tipo: "labor" | "lluvia" | "monitoreo"; motivo: string }[];
 }
 
 export interface SyncPull {
@@ -264,6 +313,7 @@ export interface SyncPull {
   ordenes: unknown[];
   labores: unknown[];
   lluvias: unknown[];
+  monitoreos: unknown[];
   /** Saldo actual completo de stock (no incremental). */
   stock: SaldoStock[];
 }

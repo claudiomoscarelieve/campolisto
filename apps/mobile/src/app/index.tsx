@@ -52,6 +52,7 @@ export default function Inicio() {
       </Tarjeta>
 
       <Boton titulo="+ Cargar labor" onPress={() => router.push("/labor-nueva")} />
+      <Boton titulo="+ Monitoreo (plagas, malezas)" onPress={() => router.push("/monitoreo-nuevo")} />
       <Boton titulo="+ Registrar lluvia" onPress={() => router.push("/lluvia-nueva")} />
 
       <Tarjeta onPress={() => router.push("/ordenes")}>
@@ -67,6 +68,10 @@ export default function Inicio() {
       <Tarjeta onPress={() => router.push("/labores")}>
         <Texto>Labores</Texto>
         <Texto tenue>{plural(e.datos.labores.length, "registrada", "registradas")}</Texto>
+      </Tarjeta>
+      <Tarjeta onPress={() => router.push("/monitoreos")}>
+        <Texto>Monitoreos</Texto>
+        <Texto tenue>{plural(e.datos.monitoreos.length, "registrado", "registrados")}</Texto>
       </Tarjeta>
       <Tarjeta onPress={() => router.push("/lluvias")}>
         <Texto>Lluvias</Texto>

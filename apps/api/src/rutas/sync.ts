@@ -9,13 +9,14 @@
  */
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { LaborInput, LluviaInput, type SyncPull, type SyncPushResult } from "@campolisto/shared";
+import { LaborInput, LluviaInput, MonitoreoInput, type SyncPull, type SyncPushResult } from "@campolisto/shared";
 import { autenticar, exigirRol, ROLES_CARGA } from "../auth.js";
 import type { Sql } from "../db.js";
 import { verificarPertenencia } from "../pertenencia.js";
 import { columnasLote } from "./lotes.js";
 import { regenerarConsumosLabor, saldosStock } from "./stock.js";
 import { consultarOrdenes } from "./ordenes.js";
+import { columnasMonitoreo } from "./monitoreos.js";
 
 /** Margen para no perder filas de transacciones que confirmaron justo durante la consulta. */
 const SOLAPAMIENTO_MS = 60_000;
@@ -23,6 +24,7 @@ const SOLAPAMIENTO_MS = 60_000;
 const CuerpoPush = z.object({
   labores: z.array(z.unknown()).max(1000).default([]),
   lluvias: z.array(z.unknown()).max(1000).default([]),
+  monitoreos: z.array(z.unknown()).max(1000).default([]),
 });
 
 function primerError(e: z.ZodError) {
@@ -35,8 +37,8 @@ export async function rutasSync(app: FastifyInstance, sql: Sql) {
     const cuerpo = CuerpoPush.parse(req.body ?? {});
     const { empresa_id, sub: usuario_id } = req.user;
     const res: SyncPushResult = {
-      aceptados: { labores: [], lluvias: [] },
-      descartados: { labores: [], lluvias: [] },
+      aceptados: { labores: [], lluvias: [], monitoreos: [] },
+      descartados: { labores: [], lluvias: [], monitoreos: [] },
       rechazados: [],
     };
 
@@ -118,6 +120,38 @@ export async function rutasSync(app: FastifyInstance, sql: Sql) {
       (filas.length ? res.aceptados : res.descartados).lluvias.push(r.id);
     }
 
+    for (const crudo of cuerpo.monitoreos) {
+      const p = MonitoreoInput.safeParse(crudo);
+      const idCrudo = (crudo as { id?: unknown })?.id;
+      if (!p.success) {
+        res.rechazados.push({ id: String(idCrudo ?? ""), tipo: "monitoreo", motivo: primerError(p.error) });
+        continue;
+      }
+      const m = p.data;
+      try {
+        await verificarPertenencia(sql, "lotes", m.lote_id, empresa_id, "lote_id");
+        if (m.campania_id) await verificarPertenencia(sql, "campanias", m.campania_id, empresa_id, "campania_id");
+      } catch (e) {
+        res.rechazados.push({ id: m.id, tipo: "monitoreo", motivo: (e as Error).message });
+        continue;
+      }
+      const ubicacion = m.ubicacion ? sql`ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(m.ubicacion)}), 4326)` : sql`NULL`;
+      const filas = await sql`
+        INSERT INTO monitoreos (id, empresa_id, lote_id, campania_id, fecha, estado_fenologico, hallazgos, observaciones,
+                                ubicacion, creado_por, modificado_en, eliminado_en)
+        VALUES (${m.id}, ${empresa_id}, ${m.lote_id}, ${m.campania_id ?? null}, ${m.fecha}, ${m.estado_fenologico ?? null},
+                ${sql.json(m.hallazgos)}, ${m.observaciones ?? null}, ${ubicacion}, ${usuario_id}, ${m.modificado_en},
+                ${m.eliminado ? sql`now()` : sql`NULL`})
+        ON CONFLICT (id) DO UPDATE SET
+          lote_id = EXCLUDED.lote_id, campania_id = EXCLUDED.campania_id, fecha = EXCLUDED.fecha,
+          estado_fenologico = EXCLUDED.estado_fenologico, hallazgos = EXCLUDED.hallazgos,
+          observaciones = EXCLUDED.observaciones, ubicacion = EXCLUDED.ubicacion, modificado_en = EXCLUDED.modificado_en,
+          eliminado_en = CASE WHEN ${!!m.eliminado}::boolean THEN COALESCE(monitoreos.eliminado_en, now()) ELSE NULL END
+        WHERE monitoreos.empresa_id = EXCLUDED.empresa_id AND monitoreos.modificado_en <= EXCLUDED.modificado_en
+        RETURNING id`;
+      (filas.length ? res.aceptados : res.descartados).monitoreos.push(m.id);
+    }
+
     return res;
   });
 
@@ -129,7 +163,7 @@ export async function rutasSync(app: FastifyInstance, sql: Sql) {
     const cambios = desde ? sql`AND actualizado_en > ${desde}` : sql`AND eliminado_en IS NULL`;
     const cambiosL = desde ? sql`AND l.actualizado_en > ${desde}` : sql`AND l.eliminado_en IS NULL`;
 
-    const [establecimientos, lotes, campanias, cultivos_lote, insumos, depositos, ordenes, stock, labores, lluvias] = await Promise.all([
+    const [establecimientos, lotes, campanias, cultivos_lote, insumos, depositos, ordenes, stock, labores, lluvias, monitoreos] = await Promise.all([
       sql`SELECT * FROM establecimientos WHERE empresa_id = ${e} ${cambios}`,
       sql`SELECT ${columnasLote(sql)} FROM lotes l WHERE l.empresa_id = ${e} ${cambiosL}`,
       sql`SELECT * FROM campanias WHERE empresa_id = ${e} ${cambios}`,
@@ -148,6 +182,8 @@ export async function rutasSync(app: FastifyInstance, sql: Sql) {
       sql`SELECT id, establecimiento_id, to_char(fecha, 'YYYY-MM-DD') AS fecha, mm, observaciones, creado_por,
                  modificado_en, actualizado_en, eliminado_en
           FROM lluvias WHERE empresa_id = ${e} ${cambios}`,
+      sql`SELECT ${columnasMonitoreo(sql)} FROM monitoreos m WHERE m.empresa_id = ${e}
+          ${desde ? sql`AND m.actualizado_en > ${desde}` : sql`AND m.eliminado_en IS NULL`}`,
     ]);
 
     return {
@@ -161,6 +197,7 @@ export async function rutasSync(app: FastifyInstance, sql: Sql) {
       ordenes,
       labores,
       lluvias,
+      monitoreos,
       stock,
     };
   });

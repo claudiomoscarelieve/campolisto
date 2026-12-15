@@ -5,6 +5,7 @@ import { api, type Establecimiento, type Lote } from "../api";
 import { MapaLotes, type ModoMapa } from "../componentes/MapaLotes";
 import { ImportarArchivo, type FilaImportacion } from "../componentes/ImportarArchivo";
 import { CultivosLote } from "../componentes/CultivosLote";
+import { FichaLote } from "./FichaLote";
 import { CONDICIONES_LOTE, type CondicionLote } from "@campolisto/shared";
 import { formatoHa, hectareas } from "../geo";
 
@@ -32,6 +33,7 @@ export function Mapa({ puedeEditar }: { puedeEditar: boolean }) {
   const [filasImportacion, setFilasImportacion] = useState<FilaImportacion[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [cargado, setCargado] = useState(false);
+  const [fichaDe, setFichaDe] = useState<string | null>(null);
   const [encuadre, setEncuadre] = useState<{ clave: string; geometrias: PoligonoGeoJSON[] } | undefined>();
 
   const recargar = useCallback(async () => {
@@ -114,6 +116,7 @@ export function Mapa({ puedeEditar }: { puedeEditar: boolean }) {
   }
 
   if (!cargado) return <div className="cargando">Cargando…</div>;
+  if (fichaDe) return <FichaLote loteId={fichaDe} onCerrar={() => setFichaDe(null)} />;
 
   return (
     <div className="mapa-pagina">
@@ -221,6 +224,7 @@ export function Mapa({ puedeEditar }: { puedeEditar: boolean }) {
             editandoContorno={panel.editandoContorno}
             geometriaEditada={geometria}
             onVolver={volverALista}
+            onVerFicha={() => setFichaDe(loteSel.id)}
             onEditarContorno={() => {
               setGeometria(null);
               setPanel({ tipo: "detalle", loteId: loteSel.id, editandoContorno: true });
@@ -376,6 +380,7 @@ function DetalleLote(props: {
   editandoContorno: boolean;
   geometriaEditada: Polygon | null;
   onVolver: () => void;
+  onVerFicha: () => void;
   onEditarContorno: () => void;
   onDibujarContorno: () => void;
   onCancelarContorno: () => void;
@@ -408,7 +413,12 @@ function DetalleLote(props: {
       <button type="button" className="enlace" onClick={props.onVolver}>
         ← Volver a la lista
       </button>
-      <h3>{lote.nombre}</h3>
+      <div className="fila-titulo">
+        <h3>{lote.nombre}</h3>
+        <button type="button" onClick={props.onVerFicha}>
+          Ver ficha
+        </button>
+      </div>
       <dl className="datos">
         <dt>Superficie</dt>
         <dd>{formatoHa(lote.superficie_ha)}</dd>

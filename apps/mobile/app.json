@@ -30,7 +30,14 @@
           "locationWhenInUsePermission": "CampoListo usa tu ubicación para registrar dónde se hizo cada labor."
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "CampoListo usa la cámara para sacar fotos de plagas, malezas y labores.",
+          "photosPermission": "CampoListo accede a tus fotos para adjuntarlas a los monitoreos."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
